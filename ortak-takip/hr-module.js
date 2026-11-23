@@ -6,6 +6,9 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
  const leaveStatusLabel={pending:'Onay Bekliyor',approved:'Onaylandı',rejected:'Reddedildi',cancelled:'İptal Edildi'};
  const owner=()=>state.role==='owner';
  const canViewHiring=()=>owner()||(state.role==='manager'&&S().access.some(a=>a.user_id===state.user.id&&['hr_manager','hr_admin','manager','admin','manage','write','full'].includes(a.access_level)));
+ const canManageHiringOrg=id=>owner()||S().access.some(a=>a.user_id===state.user.id&&a.organization_id===id&&['hr_manager','hr_admin','manager','admin','manage','write','full'].includes(a.access_level));
+ const canManageHiringCandidate=id=>{const c=S().hiringCandidates.find(x=>x.id===id),j=S().hiringOpenings.find(x=>x.id===c?.opening_id);return !!j&&canManageHiringOrg(j.organization_id)};
+ const canManageHiringOpening=id=>{const j=S().hiringOpenings.find(x=>x.id===id);return !!j&&canManageHiringOrg(j.organization_id)};
  const selfEmployee=()=>S().employees.find(e=>e.id===S().myEmployeeId);
  async function load(){
   const s=S();s.loading=true;
@@ -387,7 +390,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   return template.replace(/\n/g,'\n').replace(/\{(ad|pozisyon|tarih|kurum)\}/g,(_,k)=>({ad:c.full_name,pozisyon:j?.title||'ilgili',tarih:dt,kurum:org?.name||'İnsan Kaynakları'})[k]);
  }
  function candidateMessage(id,channel){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const mailOptions=[...(c.email?[{email:c.email,label:'Aday • '+c.email}]:[]),...(state.members||[]).filter(m=>m.is_active!==false).map(m=>{
    const p=(state.profiles||[]).find(p=>p.id===m.user_id);return {email:p?.email||m.email||'',label:(p?.full_name||'Ekip')+' • '+(p?.email||m.email||'')};
   }).filter(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email))];
@@ -413,7 +416,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   };
  }
  function exportCandidateCv(id){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const j=S().hiringOpenings.find(x=>x.id===c.opening_id),org=S().organizations.find(x=>x.id===j?.organization_id);
   const rows=[['Başvurulan Kurum',org?.name],['Pozisyon',j?.title],['Branş',c.branch||j?.department||j?.title],['Aday',c.full_name],['E-posta',c.email],['Telefon',c.phone],['Önceki İş Yerleri',c.previous_employers],['Tecrübe (Yıl)',c.experience_years],['Eğitim',c.education],['Yetenekler / Sertifikalar',c.skills],['Maaş Beklentisi (TL)',c.salary_expectation],['Başvuru Durumu',hiringStages[c.stage]],['Öncelik',c.priority],['Görüşme Tarihi',c.interview_at?new Date(c.interview_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):''],['Görüşme Notları',c.interview_notes],['Başvuru Notları',c.note]];
   const generatedAt=new Date().toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'long',timeStyle:'short'});
@@ -433,7 +436,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
 
 
  async function candidateDocuments(root,id){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const docs=S().hiringDocuments.filter(x=>x.candidate_id===id);
   const o=modal(`<div class="hr-dialog"><h2>Belgeler • ${safe(c.full_name)}</h2>
    <p class="muted small">Özel depolama: PDF, JPG, PNG veya DOCX • En fazla 10 MB. Yalnızca yetkili yönetici erişebilir.</p>
@@ -467,7 +470,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
 
 
  async function applicationLink(root,openingId){
-  if(!owner())return;
+  if(!canManageHiringOpening(openingId))return;
   let l=S().hiringLinks.find(x=>x.opening_id===openingId);
   if(!l){const {data,error:err}=await sb.from('hr_application_links').insert({opening_id:openingId,workspace_id:WS}).select('opening_id,token,enabled').single();
    if(err){error(err);return}l=data;S().hiringLinks.push(l);
@@ -487,7 +490,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
  }
 
  function candidateReview(root,id){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const members=(state.members||[]).filter(m=>m.is_active!==false);
   const o=modal(`<form class="hr-dialog"><h2>Görüşme Değerlendirmesi • ${safe(c.full_name)}</h2>
   <label>Görüşmeci<select name="interviewer"><option value="">Belirtilmedi</option>${members.map(m=>`<option value="${safe(m.user_id)}" ${c.interviewer_id===m.user_id?'selected':''}>${safe((state.profiles||[]).find(p=>p.id===m.user_id)?.full_name||m.user_id)}</option>`).join('')}</select></label>
@@ -508,7 +511,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   };
  }
  function candidateHistory(id){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const records=[...S().hiringActivity.filter(x=>x.candidate_id===id).map(x=>({date:x.created_at,title:({created:'Aday eklendi',updated:'Aday güncellendi',stage:'Başvuru aşaması',schedule:'Görüşme planı',interview:'Değerlendirme'})[x.action]||x.action,detail:x.detail||'',actor:x.actor_id})),
   ...S().hiringMessages.filter(x=>x.candidate_id===id).map(x=>({date:x.created_at,title:(x.channel==='email'?'E-posta':'WhatsApp')+' taslağı açıldı',detail:'Alıcı: '+x.recipient+' • '+(x.subject||'')+'\n'+x.message+'\nGönderim doğrulanmadı',actor:x.created_by})),
   ...S().hiringInterviews.filter(x=>x.candidate_id===id).map(x=>({date:x.interviewed_at,title:'Görüşme puanları: '+[x.professional_score,x.communication_score,x.suitability_score].join(' / '),detail:x.notes||'',actor:x.interviewer_id}))].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
@@ -517,7 +520,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   <div class="actions"><button class="btn" data-hr-cancel>Kapat</button></div></div>`);
  }
  function candidatePromote(root,id){
-  if(!owner()||S().hiringPromotions.some(p=>p.candidate_id===id))return;
+  if(!canManageHiringCandidate(id)||S().hiringPromotions.some(p=>p.candidate_id===id))return;
   const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const j=S().hiringOpenings.find(x=>x.id===c.opening_id);
   const o=modal(`<form class="hr-dialog"><h2>Personel Kaydına Aktar</h2><p><strong>${safe(c.full_name)}</strong> • ${safe(j?.title||'Pozisyon')}</p>
@@ -534,7 +537,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
  }
 
  function candidateForm(root,id,presetStage){
-  if(!owner())return;
+  if(!canManageHiringCandidate(id))return;
   const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   const members=(state.members||[]).filter(m=>m.is_active!==false);
   const o=modal(`<form class="hr-dialog" style="max-width:720px"><h2>Aday CV / Başvuru Dosyası</h2>
@@ -578,7 +581,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   };
  }
  async function deleteCandidate(root,id){
-  if(!owner())return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
+  if(!canManageHiringCandidate(id))return;const c=S().hiringCandidates.find(x=>x.id===id);if(!c)return;
   if(S().hiringPromotions.some(p=>p.candidate_id===id)){toast('Personel kaydına aktarılmış aday silinemez');return}
   if(S().hiringDocuments.some(d=>d.candidate_id===id)){toast('Önce adayın Belgeler bölümündeki dosyalarını silin');return}
   if(!window.confirm(c.full_name+' aday kaydı ve bağlı görüşme takvim etkinliği kalıcı silinsin mi?'))return;
@@ -586,8 +589,8 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   if(err){error(err);return}await load();draw(root);toast('Aday silindi');
  }
  function addJob(root){
-  if(!owner())return;
-  const orgs=S().organizations.filter(o=>o.is_active);
+  if(!canViewHiring())return;
+  const orgs=S().organizations.filter(o=>o.is_active&&canManageHiringOrg(o.id));
   if(!orgs.length){toast('Aktif kurum bulunamadı');return}
   const o=modal(`<form class="hr-dialog"><h2>Yeni İş İlanı</h2><label>Kurum<select name="org" required>${orgs.map(x=>`<option value="${safe(x.id)}">${safe(x.name)}</option>`).join('')}</select></label><label>Pozisyon<input name="title" required maxlength="150"></label><label>Bölüm<input name="department" maxlength="120"></label><label>Çalışma Şekli<select name="type"><option value="full_time">Tam Zamanlı</option><option value="part_time">Yarı Zamanlı</option><option value="contract">Sözleşmeli</option><option value="intern">Stajyer</option></select></label><label>Açıklama<textarea name="description" maxlength="3000"></textarea></label><div class="actions"><button type="button" class="btn" data-hr-cancel>Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></div></form>`);
   o.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,d=new FormData(f),b=f.querySelector('[type=submit]');b.disabled=true;try{
@@ -596,7 +599,7 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   }catch(e){error(e)}finally{b.disabled=false}};
  }
  function addCandidate(root,openingId){
-  if(!owner()||!S().hiringOpenings.some(j=>j.id===openingId))return;
+  if(!canManageHiringOpening(openingId))return;
   const o=modal('<form class="hr-dialog"><h2>Aday Başvurusu</h2><label>Ad Soyad<input name="name" maxlength="180" required></label><label>E-posta<input name="email" type="email" maxlength="254"></label><label>Telefon<input name="phone" maxlength="30"></label><label>Branş<input name="branch" maxlength="120" placeholder="Örn. Okul Öncesi, Matematik"></label><label>Görüşme Notu<textarea name="note" maxlength="2000"></textarea></label><div class="actions"><button type="button" class="btn" data-hr-cancel>Vazgeç</button><button type="submit" class="btn primary">Adayı Kaydet</button></div></form>');
   o.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,d=new FormData(f),b=f.querySelector('[type=submit]');b.disabled=true;try{
    const {data:created,error:err}=await sb.from('hr_candidates').insert({workspace_id:WS,opening_id:openingId,full_name:String(d.get('name')).trim(),email:String(d.get('email')).trim()||null,phone:String(d.get('phone')).trim()||null,branch:String(d.get('branch')).trim()||null,note:String(d.get('note')).trim()||null}).select('id').single();
@@ -604,13 +607,13 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   }catch(e){error(e)}finally{b.disabled=false}};
  }
  async function updateStage(root,id,stage){
-  if(!owner()||!Object.keys(hiringStages).includes(stage))return;
+  if(!canManageHiringCandidate(id)||!Object.keys(hiringStages).includes(stage))return;
   if(stage==='call'){candidateForm(root,id,'call');draw(root);return}
   const {error:err}=await sb.from('hr_candidates').update({stage}).eq('workspace_id',WS).eq('id',id);
   if(err){error(err);await load();draw(root)}else{const c=S().hiringCandidates.find(x=>x.id===id);if(c)c.stage=stage;draw(root);toast('Başvuru aşaması güncellendi')}
  }
  async function updateJobStatus(root,id,status){
-  if(!owner()||!Object.keys(hiringStatus).includes(status))return;
+  if(!canManageHiringOpening(id)||!Object.keys(hiringStatus).includes(status))return;
   const {error:err}=await sb.from('hr_job_openings').update({status}).eq('workspace_id',WS).eq('id',id);
   if(err){error(err);await load();draw(root)}else{const j=S().hiringOpenings.find(x=>x.id===id);if(j)j.status=status;draw(root);toast('İlan durumu güncellendi')}
  }
