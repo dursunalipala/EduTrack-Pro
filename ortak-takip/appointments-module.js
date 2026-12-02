@@ -4,7 +4,7 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {renderAppointmentCards} from './appointments-mobile.js';
+import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render}){
  const statuses=[
   ['kayit','Kayıt','✓','#138851'],['on_kayit','Ön Kayıt','☑','#a67d06'],
@@ -114,7 +114,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    '<td>'+dateLabel(r.appointment_date)+'</td><td>'+esc((r.appointment_time||'').slice(0,8)||'—')+'</td><td>'+esc(r.branch||'—')+'</td>'+
    '<td>'+(mayEdit(r)?'<select class="appt-quick-result" data-appt-quick="'+r.id+'" aria-label="Randevu sonucunu değiştir">'+statuses.map(v=>'<option value="'+v[0]+'"'+(v[0]===r.outcome?' selected':'')+'>'+esc(v[1])+'</option>').join('')+'</select>':statusBadge(r.outcome))+'</td><td class="appt-truncate" title="'+esc(r.notes||'')+'">'+esc(r.notes||'—')+'</td>'+
    '<td>'+[r.identity_document_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.identity_document_url)+'">Kimlik</a>':'',r.document_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.document_url)+'">Evrak</a>':''].filter(Boolean).join(' · ')+'</td>'+
-   '<td><button type="button" class="btn sm" data-appt-edit="'+r.id+'">Aç</button> '+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+r.id+'">Geri Al</button>':'<button type="button" class="btn sm" data-appt-archive="'+r.id+'">Arşivle</button>'):'')+'</td></tr>').join('');
+   '<td><button type="button" class="btn sm" data-appt-edit="'+r.id+'">Aç</button> '+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+r.id+'">Geri Al</button>':'<button type="button" class="btn sm" data-appt-archive="'+r.id+'">Sil</button>'):'')+'</td></tr>').join('');
   const layout=S().mobileLayout||'cards';
   const mobile=renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButtons,dateLabel,money,taskButton,mayArchive,mayEdit});
   const switcher='<div class="appt-icmal-displaybar"><span>'+allRows.length+' randevu</span><div class="appt-mobile-layout-switch" role="group" aria-label="Mobil görünüm">'+
@@ -219,7 +219,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const staffOptions=state.members.filter(m=>m.is_active).map(m=>{const p=state.profiles.find(p=>p.id===m.user_id);return '<option value="'+esc(m.user_id)+'"'+(d.staff_user_id===m.user_id?' selected':'')+'>'+esc(p?.full_name||m.user_id.slice(0,8))+'</option>'}).join('');
   const resultButtons=statuses.map(a=>'<label class="appt-result-option" style="--appt-color:'+a[3]+'"><input type="radio" name="outcome" value="'+a[0]+'"'+(d.outcome===a[0]?' checked':'')+'><span class="appt-result-glyph" aria-hidden="true">'+a[2]+'</span><span class="appt-result-name">'+esc(a[1])+'</span></label>').join('');
   return '<section class="appt-form"><div class="appt-form-head"><h2>'+(r?'Randevu Düzenle':'Yeni Randevu')+'</h2><button type="button" class="btn" id="apptCancel">← İcmale Dön</button></div><p class="muted small">* işaretli alanlar zorunludur. Belgeler için dosya yüklemek yerine kurumca yetkilendirilmiş bağlantı girin.</p>'+
-  '<div class="appt-form-actions">'+(r?phoneButtons(r):'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
+  '<div class="appt-form-actions">'+(r?phoneButtons(r):'')+(r&&mayArchive()?'<button type="button" class="btn" id="apptDeleteForm">'+(r.deleted_at?'Geri Al':'Randevuyu Sil')+'</button>':'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
   '<div class="appt-wide appt-new-id"><span>Kayıt ID</span><strong>'+esc(r?.source_record_id?'#'+r.source_record_id:nextNumber)+'</strong><small>'+(r?'Değiştirilemez':'Kaydederken veritabanı tarafından otomatik ve güvenli oluşturulur.')+'</small></div>'+
   inp('Veli / Öğrenci Adı Soyadı','full_name','text',d.full_name,true)+inp('Telefon','phone','tel',d.phone,true)+
   '<label>Kurum<select name="school_unit">'+[['aksam','Akşam Lisesi'],['ilkokul','İlkokul'],['anasinifi','Anaokulu'],['ortak','Ortak']].map(v=>'<option value="'+v[0]+'"'+(v[0]===(d.school_unit||'aksam')?' selected':'')+'>'+v[1]+'</option>').join('')+'</select></label>'+inp('Eğitim Durumu','education_status','text',d.education_status)+inp('Yaş','age','number',d.age)+
@@ -312,12 +312,15 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   }catch(e){error(e)}finally{if(btn)btn.disabled=false}
  }
  async function archive(id,restore){
-  const s=S(),r=s.rows.find(x=>x.id===id);if(!r||!mayArchive())return;
-  if(!confirm(restore?'Kayıt arşivden çıkarılsın mı?':'Randevu arşivlensin mi? Veriler silinmeyecek.'))return;
+  const s=S(),r=s.rows.find(x=>x.id===id);if(!r||!mayArchive()||Boolean(r.deleted_at)!==restore)return;
+  if(!confirm(restore?'Randevu geri yüklensin mi?':'Randevu aktif listeden kaldırılsın mı? Arşivden geri alabilirsiniz.'))return;
   try{
    await requireActiveSession();
-   const {error:e}=await sb.from('appointments').update({deleted_at:restore?null:new Date().toISOString(),deleted_by:restore?null:state.user.id}).eq('workspace_id',WS).eq('id',id);
-   if(e)throw e;await load(true);toast(restore?'Kayıt geri yüklendi.':'Kayıt arşivlendi.');
+   const {data,error:e}=await sb.from('appointments').update({deleted_at:restore?null:new Date().toISOString(),deleted_by:restore?null:state.user.id}).eq('workspace_id',WS).eq('id',id).eq('updated_at',r.updated_at).select('id').maybeSingle();
+   if(e)throw e;
+   if(!data)throw Error('Randevu başka yerde değiştirildi veya işlem yetkiniz yok. Listeyi yenileyin.');
+   s.form=false;s.editingId=null;
+   await load(true);toast(restore?'Randevu geri yüklendi.':'Randevu arşive taşındı.');
   }catch(e){error(e)}
  }
  const exportColumns=[['source_record_id','ID'],['full_name','Veli / Öğrenci'],['education_status','Eğitim Durumu'],['age','Yaş'],['grade','Sınıf'],['aol_credit','AÖL Kredi'],['quoted_amount','Rakam'],['province','İl'],['district','İlçe'],['phone','Telefon'],['staff_name','Görüşen Kişi'],['contact_date','Görüşme Tarihi'],['first_contact','İlk Görüşme'],['appointment_date','Randevu Tarihi'],['appointment_time','Randevu Saati'],['branch','Randevu Şubesi'],['outcome','Randevu Sonucu'],['notes','Notlar'],['identity_document_url','Kimlik'],['document_url','Evrak']];
@@ -337,6 +340,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   followup.bindLaunch();
   if(s.form){
    for(const id of ['apptCancel','apptCancelBottom'])document.getElementById(id)?.addEventListener('click',()=>{s.form=false;s.editingId=null;render()});
+   document.getElementById('apptDeleteForm')?.addEventListener('click',()=>{const row=s.rows.find(x=>x.id===s.editingId);if(row)void archive(row.id,Boolean(row.deleted_at))});
    document.getElementById('apptForm')?.addEventListener('submit',e=>{e.preventDefault();void save(e.currentTarget)});
    return;
   }

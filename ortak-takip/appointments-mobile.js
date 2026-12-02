@@ -30,7 +30,7 @@ export function renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButto
     '<div class="appt-card-detailgrid">'+extra+'</div>'+
     (r.notes?'<p class="appt-card-notes"><b>Not:</b> '+esc(String(r.notes).slice(0,260))+(r.notes.length>260?'…':'')+'</p>':'')+
     result+
-    '<div class="appt-card-moreactions">'+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+id+'">Arşivden çıkar</button>':'<button type="button" class="btn sm" data-appt-archive="'+id+'">Arşivle</button>'):'')+'</div>'+
+    '<div class="appt-card-moreactions">'+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+id+'">Arşivden çıkar</button>':'<button type="button" class="btn sm" data-appt-archive="'+id+'">Sil</button>'):'')+'</div>'+
    '</div></details></article>';
  }).join(''):'<p class="appt-card-empty">Bu filtrelerle eşleşen randevu bulunamadı.</p>';
 }
