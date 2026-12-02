@@ -1,0 +1,203 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ortak Takip • Muhasebe Pilotu</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#192a42;background:#eff3f8;font-size:16px}*{box-sizing:border-box}body{margin:0}header{background:#122743;color:white;padding:1.3rem max(1rem,calc((100% - 71rem)/2));border-bottom:4px solid #20a596}header p{color:#d1e4f3;margin:.2rem 0}h1,h2,h3{margin:.15em 0 .55em}h1{font-size:clamp(1.65rem,4vw,2.45rem)}main{max-width:73rem;margin:auto;padding:1rem}.note{padding:.8rem;background:#fef4db;border-left:4px solid #a66400;color:#533900;margin:0 0 1rem}section{background:white;border:1px solid #d0dce9;border-radius:12px;margin-bottom:1rem;padding:1rem}nav{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}button,input,textarea,select{font:inherit}button{border:1px solid #a2b9cd;background:#f0f5fc;color:#122743;padding:.52rem .75rem;border-radius:7px;cursor:pointer}button[aria-current=true],button[type=submit]{background:#163757;color:white;border-color:#163757}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #008a7c;outline-offset:2px}label{display:flex;flex-direction:column;gap:.25rem;font-size:.92rem;font-weight:600}input,select,textarea{border:1px solid #a2b9cd;border-radius:7px;min-height:2.5rem;padding:.45rem;width:100%;color:#192a42;background:white}textarea{min-height:7rem}.grid,.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.8rem}.full{grid-column:1/-1}.kpis>div{background:#f2f6fa;border:1px solid #d0dce9;border-radius:8px;padding:.7rem .75rem}.kpis strong{display:block;margin-top:.3rem;font-size:1.13rem}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;margin:.75rem 0;min-width:29rem}td,th{padding:.55rem;border-bottom:1px solid #dae3ed}th{background:#eef4fa}.muted{color:#455f78;font-size:.93rem}.error{color:#8b2121}.ok{color:#006957}[hidden]{display:none!important}output{display:block;margin:.65rem 0;min-height:1.5rem}
+</style>
+<header><p>ELİT EĞİTİM KURUMLARI</p><h1>Okul Muhasebesi</h1><p>Ortak Takip için işleyen deneme sürümü</p></header>
+<main><p class="note"><strong>Yalnızca örnek veri.</strong> Gerçek öğrenci, veli veya banka bilgisi girmeyin. İşlemler yalnızca bu oturumda kalır; sayfa yenilenince sıfırlanır. Banka bağlantısı, para hareketi ve resmî belge gönderimi yoktur.</p>
+<nav aria-label="Muhasebe menüsü" id="nav"></nav><output id="msg" role="status" aria-live="polite"></output><div id="panels"></div></main>
+<script>
+'use strict';
+const units = Object.freeze(['Anaokulu','İlkokul','Akşam Lisesi']);
+const require = (test,message)=>{if(!test)throw new Error(message);};
+const same=(a,b)=>a===b;
+const str=(v)=>String(v??'').trim();
+const cents=(v)=>Number.isSafeInteger(v)&&v>=0&&v<=1e12;
+function sum(a){const x=a.reduce((s,v)=>s+v,0);require(Number.isSafeInteger(x),'Toplam güvenli hesaplama sınırını aştı.');return x;}
+function money(s){
+ const x=str(s).replace(/\s/g,'');
+ require(/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(x),'Tutarı 1.234,56 biçiminde girin.');
+ const [l,r='']=x.split(',');const n=Number(l.replace(/\./g,''))*100+Number(r.padEnd(2,'0'));require(cents(n),'Tutar sınır dışında.');return n;
+}
+function day(x){
+ require(/^\d{4}-\d{2}-\d{2}$/.test(x),'Tarihi YYYY-AA-GG biçiminde girin.');
+ const d=new Date(x+'T00:00:00Z');
+ require(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===x,'Geçersiz tarih.');
+ return x;
+}
+function makePlan(net,n,start){
+ require(cents(net)&&net>0&&Number.isInteger(n)&&n>=1&&n<=24&&net>=n,'Tutar ve taksit sayısı geçersiz.');day(start);
+ const [y,m,d]=start.split('-').map(Number);
+ return Array.from({length:n},(_,i)=>{
+  const last=new Date(Date.UTC(y,m+i,0)).getUTCDate();
+  const date=new Date(Date.UTC(y,m-1+i,Math.min(d,last))).toISOString().slice(0,10);
+  return {no:i+1,due:date,amount:Math.floor(net/n)+(i<net%n?1:0)};
+ });
+}
+const fresh=()=>({contracts:[],payments:[],refunds:[],expenses:[],bank:[]});
+const cId=x=>str(x).toUpperCase();
+const bounded=(s,n)=>str(s).length>0&&str(s).length<=n;
+function contract(db,rec){
+ const id=cId(rec.id),student=str(rec.student);
+ require(/^[A-Z0-9-]{1,24}$/.test(id)&&bounded(student,70)&&units.includes(rec.unit),'Sözleşme no, örnek öğrenci ve kurum zorunlu.');
+ require(!db.contracts.some(c=>c.id===id),'Bu sözleşme numarası mevcut.');
+ require(cents(rec.gross)&&cents(rec.discount)&&rec.gross>rec.discount,'İndirim, brüt tutardan az olmalı.');
+ require(bounded(rec.term,16),'Öğretim dönemi zorunlu.');
+ const net=rec.gross-rec.discount; const signed=day(rec.signed); require(signed<=rec.first,'İlk vade sözleşme tarihinden önce olamaz.');
+ db.contracts.push({id,student,unit:rec.unit,term:str(rec.term),signed,gross:rec.gross,discount:rec.discount,net,plan:makePlan(net,rec.count,rec.first)});
+ return id;
+}
+function balance(db,id,asOf='9999-12-31'){
+ const c=db.contracts.find(x=>x.id===id);require(c,'Sözleşme bulunamadı.');day(asOf);
+ const payments=db.payments.filter(p=>p.contractId===id&&p.date<=asOf);
+ const refunds=db.refunds.filter(r=>r.contractId===id&&r.date<=asOf);
+ const schedule=c.plan.map(t=>{
+  const paid=sum(payments.flatMap(p=>p.alloc.filter(a=>a.no===t.no).map(a=>a.amount)))-sum(refunds.flatMap(p=>p.alloc.filter(a=>a.no===t.no).map(a=>a.amount)));
+  return {...t,paid,open:t.amount-paid,overdue:t.due<asOf?t.amount-paid:0};
+ });
+ return {schedule,paid:sum(schedule.map(t=>t.paid)),open:sum(schedule.map(t=>t.open)),overdue:sum(schedule.map(t=>t.overdue))};
+}
+const channels=['Nakit','Havale','POS','VİNOV'];
+function latest(db,id){return [...db.payments,...db.refunds].filter(r=>r.contractId===id).reduce((x,r)=>r.date>x?r.date:x,'');}
+function addPayment(db,{id,date,amount,channel,ref,bankKey=null}){
+ day(date);ref=str(ref);
+ const c=db.contracts.find(x=>x.id===id);require(c&&date>=c.signed,'Tahsilat, sözleşme tarihinden önce olamaz.');
+ require(date>=latest(db,id),'Pilot geriye dönük finans hareketi kabul etmez.');
+ require(cents(amount)&&amount>0&&channels.includes(channel)&&bounded(ref,90),'Tutar, ödeme aracı ve fiş/dekont no zorunlu.');
+ require(!db.payments.some(p=>p.ref.toLocaleLowerCase('tr-TR')===ref.toLocaleLowerCase('tr-TR')),'Fiş/dekont numarası zaten işlendi.');
+ const b=balance(db,id);
+ require(amount<=b.open,'Tutar açık borcu aşıyor; avans bu pilotta desteklenmiyor.');
+ let rest=amount;const alloc=[];
+ for(const t of b.schedule){const n=Math.min(rest,t.open);if(n>0){alloc.push({no:t.no,amount:n});rest-=n;}}
+ const p={id:'P-'+(db.payments.length+1),contractId:id,date,amount,channel,ref,alloc,bankKey};
+ db.payments.push(p);return p;
+}
+function payment(db,p){require(p.bankKey==null,'Ekstre kaydını bankadan onaylayın.');return addPayment(db,p);}
+function refund(db,{paymentId,amount,date,reason}){
+ const p=db.payments.find(x=>x.id===paymentId);require(p,'Tahsilat bulunamadı.');day(date);
+ require(date>=latest(db,p.contractId),'İade, son finans hareketinden önce olamaz.');
+ require(cents(amount)&&amount>0&&bounded(reason,160),'İade tutarı ve gerekçesi zorunlu.');
+ const prev=db.refunds.filter(r=>r.paymentId===paymentId);
+ require(amount<=p.amount-sum(prev.map(r=>r.amount)),'İade, kalan tahsilatı aşıyor.');
+ let rest=amount;const alloc=[];
+ for(const a of [...p.alloc].reverse()){
+  const available=a.amount-sum(prev.flatMap(r=>r.alloc.filter(v=>v.no===a.no).map(v=>v.amount)));
+  const n=Math.min(available,rest);if(n>0){alloc.push({no:a.no,amount:n});rest-=n;}
+ }
+ const r={id:'R-'+(db.refunds.length+1),paymentId,contractId:p.contractId,date,amount,reason:str(reason),alloc};db.refunds.push(r);return r;
+}
+function expense(db,{unit,date,category,amount,ref}){
+ require(units.includes(unit)&&bounded(category,55)&&bounded(ref,70)&&cents(amount)&&amount>0,'Gider bilgileri geçersiz.');day(date);
+ require(!db.expenses.some(e=>e.unit===unit&&e.ref===str(ref)),'Bu gider belge numarası kurumda mevcut.');
+ db.expenses.push({unit,date,category:str(category),amount,ref:str(ref)});
+}
+function parseBank(text){
+ require(str(text).length<=150000,'Dosya çok büyük.');const lines=str(text).split(/\r?\n/);
+ require(lines[0]?.toLocaleLowerCase('tr-TR')==='tarih;banka;referans;tutar','Başlık: tarih;banka;referans;tutar');
+ require(lines.length>1&&lines.length<=201,'Bir seferde 1–200 satır.');
+ return lines.slice(1).map((l,i)=>{
+   try{const [date,bank,ref,amt,...extra]=l.split(';').map(str);
+    require(extra.length===0&&bounded(bank,50)&&bounded(ref,70),'Geçersiz banka veya referans alanı.');
+    day(date);const amount=money(amt);require(amount>0,'Tutar sıfır olamaz.');
+    const key=JSON.stringify([bank.toLocaleLowerCase('tr-TR'),ref.toLocaleLowerCase('tr-TR')]);
+    return {date,bank,ref,amount,key};
+   }catch(e){throw Error('Satır '+(i+2)+': '+e.message);}
+ });
+}
+function stageBank(db,text){
+ const rows=parseBank(text), map=new Map(db.bank.map(r=>[r.key,r]));
+ let duplicates=0;const additions=[];
+ for(const r of rows){
+  const old=map.get(r.key);
+  if(old){require(same(old.date,r.date)&&same(old.amount,r.amount),'Aynı banka referansı farklı tutar/tarihle geldi; hiçbir satır eklenmedi.');duplicates++;continue;}
+  map.set(r.key,r);additions.push({...r,matched:null});
+ }
+ db.bank.push(...additions);return {added:additions.length,duplicates};
+}
+function matchBank(db,key,id){
+ const r=db.bank.find(x=>x.key===key);require(r&&!r.matched,'Ekstre satırı bulunamadı veya zaten işlendi.');
+ require(!db.payments.some(p=>p.channel==='Havale'&&p.ref.toLowerCase()===r.ref.toLowerCase()),'Aynı referansla elle işlenmiş kayıt var; mevcut fişi bağlayın.');
+ const p=addPayment(db,{id,date:r.date,amount:r.amount,channel:'Havale',ref:r.bank+' / '+r.ref,bankKey:key});
+ r.matched=p.id;return p;
+}
+function linkExistingBank(db,key,paymentId){
+ const r=db.bank.find(x=>x.key===key),p=db.payments.find(x=>x.id===paymentId);
+ require(r&&!r.matched&&p&&!p.bankKey&&p.channel==='Havale','Eşlenmemiş havale ile ekstre satırı seçin.');
+ require(p.amount===r.amount&&p.date===r.date,'Elle işlenen havale ile ekstre tutarı ve tarihi aynı olmalı.');
+ p.bankKey=key;r.matched=p.id;return p;
+}
+function report(db,unit,asOf,start='0001-01-01'){
+ day(asOf);day(start);require(start<=asOf,'Başlangıç, bitişten sonra olamaz.');
+ const cs=db.contracts.filter(c=>c.signed<=asOf&&(!unit||c.unit===unit));
+ const ids=new Set(cs.map(c=>c.id));
+ const inPeriod=(r)=>r.date>=start&&r.date<=asOf;
+ const cashIn=sum(db.payments.filter(r=>ids.has(r.contractId)&&inPeriod(r)).map(r=>r.amount));
+ const refunds=sum(db.refunds.filter(r=>ids.has(r.contractId)&&inPeriod(r)).map(r=>r.amount));
+ const expenses=sum(db.expenses.filter(r=>(!unit||r.unit===unit)&&inPeriod(r)).map(r=>r.amount));
+ const bs=cs.map(c=>balance(db,c.id,asOf));
+ return {cashIn,refunds,expenses,netCash:cashIn-refunds-expenses,open:sum(bs.map(b=>b.open)),overdue:sum(bs.map(b=>b.overdue))};
+}
+
+
+const db=fresh();
+const today=new Date(Date.now()+3*60*60*1000).toISOString().slice(0,10);
+const first=today.slice(0,8)+'01';
+const id=x=>document.getElementById(x);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n/100);
+const panels=[['dashboard','Yönetim özeti'],['contracts','Sözleşme ve taksit'],['payments','Tahsilat ve iade'],['bank','Banka mutabakatı'],['expenses','Giderler']];
+const channel=['Nakit','Havale','POS','VİNOV'];
+const opts=(xs)=>xs.map(x=>'<option>'+esc(x)+'</option>').join('');
+const field=(label,name,type='text',v='',more='')=>'<label>'+label+'<input required name="'+name+'" type="'+type+'" value="'+esc(v)+'" '+more+'></label>';
+const select=(label,name,options)=>'<label>'+label+'<select required name="'+name+'">'+options+'</select></label>';
+const button=(label)=>'<div class="full"><button type="submit">'+label+'</button></div>';
+const cfg=()=>opts(units);
+const cOpts=()=>db.contracts.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.id+' · '+c.student+' · '+c.unit)+'</option>').join('');
+const pOpts=()=>db.payments.map(x=>'<option value="'+x.id+'">'+esc(x.id+' · '+x.contractId+' · '+fmt(x.amount))+'</option>').join('');
+const bankOpen=()=>db.bank.filter(x=>!x.matched).map((r,i)=>'<option value="'+i+'">'+esc(r.bank+' · '+r.ref+' · '+fmt(r.amount))+'</option>').join('');
+function table(headers,rows){return rows.length?'<div class="scroll"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">Henüz kayıt yok.</p>';}
+let active='dashboard',unit='',asOf=today,from=today.slice(0,8)+'01',chosen='';
+function render(){
+ id('nav').innerHTML=panels.map(([key,label])=>'<button type="button" data-panel="'+key+'" aria-current="'+(active===key)+'">'+label+'</button>').join('');
+ const selected=db.contracts.find(x=>x.id===chosen)??db.contracts[0];
+ let panel='';
+ if(active==='dashboard'){
+  const r=report(db,unit,asOf,from);
+  panel='<section><h2>Yönetim özeti</h2><form id="report" class="grid">'+select('Kurum','unit','<option value="">Tüm kurumlar</option>'+units.map(u=>'<option '+(u===unit?'selected':'')+'>'+u+'</option>').join(''))+field('Nakit hareketi başlangıcı','from','date',from)+field('Rapor tarihi','to','date',asOf)+button('Raporu getir')+'</form><p class="muted">Açık ve geciken alacak rapor tarihi itibarıyladır. Nakit hareketleri iki tarih arasındadır; kasa/banka bakiyesi değildir.</p><div class="kpis">'+[['Brüt tahsilat',r.cashIn],['İade',r.refunds],['Gider',r.expenses],['Net nakit hareketi',r.netCash],['Açık alacak',r.open],['Geciken alacak',r.overdue]].map(([l,n])=>'<div>'+l+'<strong>'+fmt(n)+'</strong></div>').join('')+'</div></section>';
+ }else if(active==='contracts'){
+  const d=selected?balance(db,selected.id,asOf):null;
+  panel='<section><h2>Sözleşmeler ve ödeme planı</h2><form id="contract" class="grid">'+field('Sözleşme no','id')+field('Örnek öğrenci','student')+select('Kurum','unit',cfg())+field('Öğretim dönemi','term','text','2026-2027')+field('Sözleşme tarihi','signed','date',today)+field('İlk vade','first','date',today)+field('Brüt hizmet bedeli (TL)','gross','text','','inputmode="decimal"')+field('Toplam indirim (TL)','discount','text','0','inputmode="decimal"')+field('Taksit adedi','count','number','6','min="1" max="24"')+button('Sözleşme ve taksit oluştur')+'</form></section><section><h3>Cari ekstre ve vadeler</h3><form class="grid" id="schedule">'+select('Sözleşme','id',db.contracts.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===selected?.id?'selected':'')+'>'+esc(c.id+' · '+c.student)+'</option>').join(''))+button('Planı göster')+'</form>';
+  if(d)panel+='<p>'+esc(selected.unit+' · '+selected.term)+' | Net sözleşme: <b>'+fmt(selected.net)+'</b> | Kalan: <b>'+fmt(d.open)+'</b></p>'+table(['Taksit','Vade','Tutar','Net ödenen','Kalan'],d.schedule.map(t=>[t.no,t.due,fmt(t.amount),fmt(t.paid),fmt(t.open)]));
+  panel+='</section>';
+ }else if(active==='payments'){
+  panel='<section><h2>Tahsilat</h2><form id="payment" class="grid">'+select('Sözleşme','id',cOpts())+field('Tahsilat tarihi','date','date',today)+field('Tutar (TL)','amount','text','','inputmode="decimal"')+select('Ödeme yöntemi','channel',opts(channel))+field('Fiş/dekont no','ref')+button('Tahsilatı kaydet')+'</form><p class="muted">Ödeme önce en eski açık takside işlenir. Pilot avans veya geriye dönük işlem kabul etmez.</p></section><section><h3>İade kaydı</h3><form id="refund" class="grid">'+select('İade edilecek tahsilat','paymentId',pOpts())+field('İade tarihi','date','date',today)+field('İade tutarı (TL)','amount','text','','inputmode="decimal"')+field('İade gerekçesi','reason')+button('İade hareketini kaydet')+'</form><p class="muted">Bu iade örneği, tahsilatı ters kaydeder ve ilgili taksidi yeniden açar. Sözleşme iptal hesabı değildir.</p>'+table(['Fiş no','Sözleşme','Tarih','Yöntem','Tutar'],db.payments.map(p=>[p.id,p.contractId,p.date,p.channel,fmt(p.amount)]))+table(['İade no','Bağlı tahsilat','Tarih','Tutar','Gerekçe'],db.refunds.map(p=>[p.id,p.paymentId,p.date,fmt(p.amount),p.reason]))+'</section>';
+ }else if(active==='bank'){
+  panel='<section><h2>Banka mutabakatı</h2><p class="muted">Noktalı virgülle ayrılmış, örnek TL girişleri. Ekstreyi önizlemek tahsilat yaratmaz.</p><form id="stage" class="grid"><label class="full">Örnek CSV<textarea name="csv" required maxlength="150000">tarih;banka;referans;tutar\n'+today+';VakıfBank;TEST-001;6.000,00\n'+today+';Banka B;TEST-002;3.000,00</textarea></label>'+button('Ekstreyi önizlemeye al')+'</form>'+table(['Tarih','Banka','Referans','Tutar','Eşleşme'],db.bank.map(r=>[r.date,r.bank,r.ref,fmt(r.amount),r.matched??'Onay bekliyor']))+'</section><section><h3>Eşleştir</h3><form id="match" class="grid">'+select('Ekstre hareketi','key',bankOpen())+select('Sözleşme','id',cOpts())+button('Onayla ve yeni tahsilat oluştur')+'</form><br><form id="link" class="grid">'+select('Ekstre hareketi','key',bankOpen())+select('Daha önce girilen tahsilat','paymentId',pOpts())+button('Mevcut havaleye bağla; yeni tahsilat oluşturma')+'</form></section>';
+ }else{
+  panel='<section><h2>Ödenen giderler</h2><form id="expense" class="grid">'+select('Kurum','unit',cfg())+field('Ödeme tarihi','date','date',today)+field('Kategori','category','text','Yemek')+field('Tutar (TL)','amount','text','','inputmode="decimal"')+field('Belge no','ref')+button('Ödenen gideri ekle')+'</form>'+table(['Kurum','Tarih','Kategori','Belge','Tutar'],db.expenses.map(e=>[e.unit,e.date,e.category,e.ref,fmt(e.amount)]))+'</section>';
+ }
+ id('panels').innerHTML=panel;
+}
+for(const [i,[student,un]] of units.map((u,i)=>['Örnek Öğrenci '+(i+1),u]).entries()){
+ contract(db,{id:'E-'+(i+1),student,unit:un,term:'2026-2027',signed:first,first,count:6,gross:(90000+i*8000)*100,discount:(i+1)*300000});
+ payment(db,{id:'E-'+(i+1),date:first,amount:(7500+i*1500)*100,channel:i===2?'VİNOV':'Nakit',ref:'TEST-FIS-'+i});
+}
+expense(db,{unit:units[0],date:first,amount:255000,ref:'TEST-GIDER-1',category:'Yemek'});
+function note(message,error=false){const o=id('msg');o.className=error?'error':'ok';o.textContent=message;}
+id('nav').addEventListener('click',e=>{const k=e.target.dataset.panel;if(!k)return;active=k;note('');render();id('nav').querySelector('[aria-current=true]')?.focus();});
+id('panels').addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));let msg='';
+ try{
+ if(f.id==='report'){report(db,d.unit,d.to,d.from);unit=d.unit;from=d.from;asOf=d.to;msg='Rapor güncellendi.';}
+ if(f.id==='contract'){chosen=contract(db,{...d,count:Number(d.count),gross:money(d.gross),discount:money(d.discount)});msg='Sözleşme ve taksit planı oluşturuldu.';}
+ if(f.id==='schedule'){chosen=d.id;msg='Taksit planı getirildi.';}
+ if(f.id==='payment'){const p=payment(db,{...d,amount:money(d.amount)});msg=p.id+' örnek tahsilatı işlendi.';}
+ if(f.id==='refund'){const r=refund(db,{...d,amount:money(d.amount)});msg=r.id+' iadesi kaydedildi.';}
+ if(f.id==='stage'){const r=stageBank(db,d.csv);msg=r.added+' hareket önizlemede; '+r.duplicates+' mükerrer satır atlandı.';}
+ if(f.id==='match'||f.id==='link'){const r=db.bank.filter(x=>!x.matched)[+d.key];if(!r||d.key==='')throw Error('Önce ekstre hareketi yükleyin ve seçin.');const p=f.id==='match'?matchBank(db,r.key,d.id):linkExistingBank(db,r.key,d.paymentId);msg='Ekstre '+p.id+' ile eşleşti.';}
+ if(f.id==='expense'){expense(db,{...d,amount:money(d.amount)});msg='Ödenen gider eklendi.';}
+ render();note(msg);
+ }catch(err){note(err.message,true);}
+});
+render();
+
+</script></html>
