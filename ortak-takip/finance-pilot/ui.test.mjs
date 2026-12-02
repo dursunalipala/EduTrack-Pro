@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const source=readFileSync(new URL('./index.html',import.meta.url),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
-test('pilot ekranları ve form akışı',()=>{
+test('pilot ekranları ve form akışı',async()=>{
  const map=new Map();
  const el=x=>{if(!map.has(x))map.set(x,{innerHTML:'',textContent:'',listeners:{},addEventListener(k,f){this.listeners[k]=f;},querySelector:()=>null});return map.get(x);};
- const sandbox={document:{getElementById:el},FormData:class {constructor(form){return Object.entries(form.values);}}};
+ const sandbox={TextDecoder,document:{getElementById:el},FormData:class {constructor(form){return Object.entries(form.values);}}};
  vm.runInNewContext(source,sandbox);
  const go=k=>el('nav').listeners.click({target:{dataset:{panel:k}}});
  const submit=(id,values)=>el('panels').listeners.submit({target:{id,values},preventDefault(){}});
@@ -16,4 +16,8 @@ test('pilot ekranları ve form akışı',()=>{
  submit('match',{id:'UI-77',key:'0'});assert.match(el('msg').textContent,/eşleşti/);
  go('payments');assert.match(el('panels').innerHTML,/UI-77/);
  go('expenses');assert.match(el('panels').innerHTML,/Ödenen giderler/);
+ go('intake');assert.match(el('panels').innerHTML,/Dosya biçimini kontrol et/);
+ submit('intake',{file:new Blob(['<html><frameset><frame src="Rapor_dosyalar/sheet001.htm"></frameset></html>'])});
+ await new Promise(setImmediate);assert.match(el('msg').textContent,/Hücre verileri ek sayfa dosyasında/);
 });
+

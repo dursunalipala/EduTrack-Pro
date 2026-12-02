@@ -50,3 +50,10 @@ Randevu > kayıt adayı > öğrenci / ödeme sorumlusu > fiyat teklifi > sözle�
 - [Dersonet finans modülleri](https://www.dersonet.com/egitim-yonetim-sistemi) ve [kayıt paketi](https://www.dersonet.com/dersonet-kayit-paketi)
 - [K12Net personel ve muhasebe yetkileri](https://dokuman.k12net.com/dokuman/personel/personelgorev.pdf), [K12Net e-ödeme tanıtımı](https://www.k12net.com/wp-content/uploads/2017/04/k12-net-tanitim.pdf)
 - [GİB e-Arşiv teknik kılavuzu](https://ebelge.gib.gov.tr/dosyalar/kilavuzlar/e-Arsiv_Teknik_Kilavuzu_V.1.18.pdf). Teknik referanstır; canlıya geçişte geçerli sürüm ve yükümlülükler ayrıca doğrulanır.
+
+
+## Sözleşme ve taksit raporu: dosya ön kontrolü
+
+Dosya adı veya uzantısı tek başına yeterli değildir. Excel'in çok dosyalı “Web Sayfası” çıktısındaki ana dosya, ayrı sayfa dosyalarına işaret eder; bunlar yokken boş sözleşme raporu olarak kabul edilmez. Pilotun “Dosya ön kontrolü” yalnızca biçimi tanır, yükleme yapmaz ve hücreleri içe aktarmaz.
+
+Gerçek veri önizlemesi için kaynak yazılımdan Excel Çalışma Kitabı (.xlsx) dışa aktarın. Alternatif: tek tablonun sütun başlıklarıyla UTF-8 CSV çıktısı. İlk eşleştirmede öğrenci/hesap numarası, sözleşme numarası, kurum/şube, öğretim dönemi, taksit numarası, vade ve asıl taksit tutarı, tahsil edilen ve kalan tutar, varsa ödeme tarihi ve ödeme referansı aranır. Sütunların gerçekten mevcut olduğu dosya geldikten sonra doğrulanır. Özet tahsilat tutarı, ayrı tarihli ödeme hareketleriyle aynı şey değildir. Yalnızca açık bakiye mevcutsa geçmiş ödeme hareketleri uydurulmaz. Dosya Git deposuna eklenmez.

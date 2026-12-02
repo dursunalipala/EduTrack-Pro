@@ -7,6 +7,42 @@
 <nav aria-label="Muhasebe menüsü" id="nav"></nav><output id="msg" role="status" aria-live="polite"></output><div id="panels"></div></main>
 <script>
 'use strict';
+// Checks only the file container. No server, no workbook execution, no row import.
+const INTAKE_LIMIT=1024*1024;
+const OLE=[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1];
+const INTAKE_LABELS={
+ 'excel-web-incomplete':'Dosya yalnızca Excel web sayfasının kabuğu. Hücre verileri ek sayfa dosyasında. Excel’de açıp gerçek .xlsx olarak yeniden kaydedin.',
+ 'xlsx-container':'Excel çalışma kitabı biçimi tanındı. Bu kontrol hücreleri okumadı; veri eşleştirmesi ve aktarım yapılmadı.',
+ 'ole-container':'Eski Office kapsayıcısı tanındı; bunun geçerli bir çalışma kitabı olduğu doğrulanmadı. Mümkünse .xlsx olarak yükleyin.',
+ 'html-table':'HTML tablo biçimi tanındı. Satır ve sütun doğrulaması henüz yapılmadı; tercihen .xlsx kullanın.',
+ 'xml-workbook':'Excel XML biçimi tanındı. Satır ve sütun doğrulaması henüz yapılmadı; tercihen .xlsx kullanın.',
+ 'unknown':'Dosya biçimi doğrulanamadı. Excel çalışma kitabı (.xlsx) veya bağımsız CSV tercih edin.'
+};
+const intakeResult=(kind)=>({kind,message:INTAKE_LABELS[kind]});
+function classifyIntake(head,tail=head){
+ if(OLE.every((b,i)=>head[i]===b)) return intakeResult('ole-container');
+ const decode=(a)=>new TextDecoder('utf-8').decode(a);
+ const pre=decode(head);const post=tail===head?pre:decode(tail);
+ if(head[0]===0x50&&head[1]===0x4b&&head[2]===0x03&&head[3]===0x04){
+  return intakeResult(pre.includes('xl/workbook.xml')||post.includes('xl/workbook.xml')?'xlsx-container':'unknown');
+ }
+ const text=pre.replace(/^\ufeff/,'');
+ if(/urn:schemas-microsoft-com:office:spreadsheet/i.test(text)&&/<(?:\w+:)?Workbook\b/i.test(text)) return intakeResult('xml-workbook');
+ if(/<html\b|<!doctype html/i.test(text)){
+  const frames=/<frameset\b|name\s*=\s*["']Excel Workbook Frameset["']/i.test(text);
+  const sidecar=/(?:href|src)\s*=\s*["']?[^"'<>\s]*(?:\/|%2F)sheet\d+\.htm/i.test(text);
+  if(frames||sidecar) return intakeResult('excel-web-incomplete');
+  if(/<table\b[^>]*>[\s\S]*?<tr\b[^>]*>[\s\S]*?<(?:td|th)\b/i.test(text))return intakeResult('html-table');
+ }
+ return intakeResult('unknown');
+}
+async function inspectIntakeFile(file){
+ if(!file?.size)return intakeResult('unknown');
+ const head=new Uint8Array(await file.slice(0,INTAKE_LIMIT).arrayBuffer());
+ const tail=file.size>INTAKE_LIMIT?new Uint8Array(await file.slice(-INTAKE_LIMIT).arrayBuffer()):head;
+ return classifyIntake(head,tail);
+}
+
 const units = Object.freeze(['Anaokulu','İlkokul','Akşam Lisesi']);
 const require = (test,message)=>{if(!test)throw new Error(message);};
 const same=(a,b)=>a===b;
@@ -144,7 +180,7 @@ const first=today.slice(0,8)+'01';
 const id=x=>document.getElementById(x);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n/100);
-const panels=[['dashboard','Yönetim özeti'],['contracts','Sözleşme ve taksit'],['payments','Tahsilat ve iade'],['bank','Banka mutabakatı'],['expenses','Giderler']];
+const panels=[['dashboard','Yönetim özeti'],['contracts','Sözleşme ve taksit'],['payments','Tahsilat ve iade'],['bank','Banka mutabakatı'],['expenses','Giderler'],['intake','Dosya ön kontrolü']];
 const channel=['Nakit','Havale','POS','VİNOV'];
 const opts=(xs)=>xs.map(x=>'<option>'+esc(x)+'</option>').join('');
 const field=(label,name,type='text',v='',more='')=>'<label>'+label+'<input required name="'+name+'" type="'+type+'" value="'+esc(v)+'" '+more+'></label>';
@@ -172,6 +208,8 @@ function render(){
   panel='<section><h2>Tahsilat</h2><form id="payment" class="grid">'+select('Sözleşme','id',cOpts())+field('Tahsilat tarihi','date','date',today)+field('Tutar (TL)','amount','text','','inputmode="decimal"')+select('Ödeme yöntemi','channel',opts(channel))+field('Fiş/dekont no','ref')+button('Tahsilatı kaydet')+'</form><p class="muted">Ödeme önce en eski açık takside işlenir. Pilot avans veya geriye dönük işlem kabul etmez.</p></section><section><h3>İade kaydı</h3><form id="refund" class="grid">'+select('İade edilecek tahsilat','paymentId',pOpts())+field('İade tarihi','date','date',today)+field('İade tutarı (TL)','amount','text','','inputmode="decimal"')+field('İade gerekçesi','reason')+button('İade hareketini kaydet')+'</form><p class="muted">Bu iade örneği, tahsilatı ters kaydeder ve ilgili taksidi yeniden açar. Sözleşme iptal hesabı değildir.</p>'+table(['Fiş no','Sözleşme','Tarih','Yöntem','Tutar'],db.payments.map(p=>[p.id,p.contractId,p.date,p.channel,fmt(p.amount)]))+table(['İade no','Bağlı tahsilat','Tarih','Tutar','Gerekçe'],db.refunds.map(p=>[p.id,p.paymentId,p.date,fmt(p.amount),p.reason]))+'</section>';
  }else if(active==='bank'){
   panel='<section><h2>Banka mutabakatı</h2><p class="muted">Noktalı virgülle ayrılmış, örnek TL girişleri. Ekstreyi önizlemek tahsilat yaratmaz.</p><form id="stage" class="grid"><label class="full">Örnek CSV<textarea name="csv" required maxlength="150000">tarih;banka;referans;tutar\n'+today+';VakıfBank;TEST-001;6.000,00\n'+today+';Banka B;TEST-002;3.000,00</textarea></label>'+button('Ekstreyi önizlemeye al')+'</form>'+table(['Tarih','Banka','Referans','Tutar','Eşleşme'],db.bank.map(r=>[r.date,r.bank,r.ref,fmt(r.amount),r.matched??'Onay bekliyor']))+'</section><section><h3>Eşleştir</h3><form id="match" class="grid">'+select('Ekstre hareketi','key',bankOpen())+select('Sözleşme','id',cOpts())+button('Onayla ve yeni tahsilat oluştur')+'</form><br><form id="link" class="grid">'+select('Ekstre hareketi','key',bankOpen())+select('Daha önce girilen tahsilat','paymentId',pOpts())+button('Mevcut havaleye bağla; yeni tahsilat oluşturma')+'</form></section>';
+ }else if(active==='intake'){
+  panel='<section><h2>Sözleşme dosyası ön kontrolü</h2><p class="muted">Yalnızca örnek dosya seçin. Bu kontrol dosyayı sunucuya yüklemez, satırları kaydetmez ve canlı sisteme bağlanmaz.</p><form id="intake" class="grid"><label class="full">Dosya<input required name="file" type="file" accept=".xlsx,.xls,.htm,.html,.xml,.csv"></label>'+button('Dosya biçimini kontrol et')+'</form></section>';
  }else{
   panel='<section><h2>Ödenen giderler</h2><form id="expense" class="grid">'+select('Kurum','unit',cfg())+field('Ödeme tarihi','date','date',today)+field('Kategori','category','text','Yemek')+field('Tutar (TL)','amount','text','','inputmode="decimal"')+field('Belge no','ref')+button('Ödenen gideri ekle')+'</form>'+table(['Kurum','Tarih','Kategori','Belge','Tutar'],db.expenses.map(e=>[e.unit,e.date,e.category,e.ref,fmt(e.amount)]))+'</section>';
  }
@@ -186,6 +224,11 @@ function note(message,error=false){const o=id('msg');o.className=error?'error':'
 id('nav').addEventListener('click',e=>{const k=e.target.dataset.panel;if(!k)return;active=k;note('');render();id('nav').querySelector('[aria-current=true]')?.focus();});
 id('panels').addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));let msg='';
+ if(f.id==='intake'){
+   inspectIntakeFile(d.file).then(r=>note(r.message,r.kind==='excel-web-incomplete'||r.kind==='unknown'))
+     .catch(()=>note('Dosya okunamadı. Excel’de yeniden kaydedip tekrar deneyin.',true));
+   return;
+ }
  try{
  if(f.id==='report'){report(db,d.unit,d.to,d.from);unit=d.unit;from=d.from;asOf=d.to;msg='Rapor güncellendi.';}
  if(f.id==='contract'){chosen=contract(db,{...d,count:Number(d.count),gross:money(d.gross),discount:money(d.discount)});msg='Sözleşme ve taksit planı oluşturuldu.';}
