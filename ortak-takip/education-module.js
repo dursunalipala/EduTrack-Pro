@@ -88,9 +88,9 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
    if(!panel.isConnected)return;
    const sortYears=()=>years.sort((a,b)=>String(b.start_date||"").localeCompare(String(a.start_date||"")));
    sortYears();
-   panel.innerHTML='<h3>Dönem aktar / Kayıt yenile</h3><p>Önizleme kayıt oluşturmaz. Onaydan sonra yalnızca seçilen öğrenciler için yeni dönemde ön kayıt açılır. Eski kayıtlar, ücretler ve sözleşmeler değişmez. Bu ekranda toplu geri alma yoktur.</p><div class="edu-grid">'+select("org","Kurum",'<option value="all">Tüm kurumlar</option>'+opts(orgs,x=>x.name))+
+   panel.innerHTML='<h3>Dönem aktar / Kayıt yenile</h3><p>Önizleme kayıt oluşturmaz. Onaydan sonra yalnızca seçilen öğrenciler için yeni dönemde ön kayıt açılır. Eski kayıtlar, ücretler ve sözleşmeler değişmez. Bu ekrandaki yeni işlemler aktarım geçmişine kaydedilir.</p><div class="edu-grid">'+select("org","Kurum",'<option value="all">Tüm kurumlar</option>'+opts(orgs,x=>x.name))+
     select("source","Eski eğitim yılı",opts(years,x=>x.name))+select("target","Yeni eğitim yılı",opts([],x=>x.name))+'</div>'+
-    '<div class="edu-view"><button type="button" class="btn" data-year-new>+ Eğitim yılı</button><button type="button" class="btn primary" data-preview>Önizle: Öğrencileri getir</button><button type="button" class="btn" data-close>Kapat</button></div><div data-year-form></div><p role="status" data-note></p><div data-results></div>';
+    '<div class="edu-view"><button type="button" class="btn" data-year-new>+ Eğitim yılı</button><button type="button" class="btn primary" data-preview>Önizle: Öğrencileri getir</button><button type="button" class="btn" data-history>Aktarım geçmişi</button><button type="button" class="btn" data-close>Kapat</button></div><div data-year-form></div><p role="status" data-note></p><section data-history-box hidden></section><div data-results></div>';
    const el=q=>panel.querySelector(q), field=k=>el('[name="'+k+'"]'), results=el("[data-results]"), yearBox=el("[data-year-form]"), note=el("[data-note]");
    const chosen=k=>field(k).value;
    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -147,9 +147,59 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
      finally{busy=false;blocked.forEach(x=>x.disabled=false);el("[data-preview]").disabled=field("target").options.length<2}
     };
    };
+
+   const historyBox=el("[data-history-box]");
+   let historySeq=0;
+   async function showHistory(offset=0,message=""){
+    const h=++historySeq;
+    historyBox.hidden=false;
+    historyBox.innerHTML='<h4>Aktarım geçmişi</h4><p role="status">Yükleniyor…</p><button type="button" class="btn" data-history-close>Geçmişi kapat</button>';
+    historyBox.querySelector("[data-history-close]").onclick=()=>{if(!busy){historySeq++;historyBox.hidden=true}};
+    const banner=historyBox.querySelector('[role="status"]');
+    let data;
+    try{
+     const response=await sb.rpc("edu_transfer_history_v1",{p_workspace:WS,p_offset:offset});
+     if(response.error||!Array.isArray(response.data))throw Error();
+     data=response.data;
+    }catch{if(h===historySeq&&historyBox.isConnected)banner.textContent="Aktarım geçmişi yüklenemedi.";return}
+    if(h!==historySeq||!historyBox.isConnected)return;
+    banner.textContent=message||(!data.length?"Bu sayfada kayıtlı aktarım yok. Eski sürümde yapılan aktarımlar burada görünmez.":"Sadece bu özellik açıldıktan sonra yapılan aktarımlar listelenir.");
+    const when=new Intl.DateTimeFormat("tr-TR",{timeZone:"Europe/Istanbul",dateStyle:"short",timeStyle:"short"});
+    const list=document.createElement("div");historyBox.append(list);
+    const number=v=>Number(v)||0;
+    for(const batch of data){
+     const article=document.createElement("article"),heading=document.createElement("strong"),status=document.createElement("p");
+     heading.textContent=batch.source_label+" → "+batch.target_label;
+     const time=new Date(batch.created_at);
+     status.textContent=(isNaN(time.valueOf())?"":when.format(time)+" · ")+number(batch.item_count)+" ön kayıt · "+number(batch.undone_count)+" geri alındı";
+     article.append(heading,status);list.append(article);
+     if(number(batch.undone_count)>=number(batch.item_count))continue;
+     const undo=document.createElement("button");undo.type="button";undo.className="btn";undo.textContent="Uygun ön kayıtları geri al";article.append(undo);
+     undo.onclick=async()=>{
+      if(busy||state.role!=="owner"||h!==historySeq)return;
+      if(!confirm("Bu aktarımda yalnızca değiştirilmemiş ve evrak ya da sözleşme bağlanmamış ön kayıtlar iptal edilecek. Diğer kayıtlar korunacak. Onaylıyor musunuz?"))return;
+      busy=true;const enabled=[...panel.querySelectorAll("button,select,input")].filter(x=>!x.disabled);enabled.forEach(x=>x.disabled=true);
+      banner.textContent="Ön kayıtlar kontrol ediliyor…";
+      try{
+       const {data:out,error}=await sb.rpc("edu_transfer_undo_v1",{p_workspace:WS,p_batch:batch.id});
+       if(error||!out)throw Error(error?.code==="55P03"?"Başka bir kayıt, evrak veya muhasebe işlemi sürüyor. Geri alma yapılmadı; yeniden deneyin.":"Geri alma doğrulanamadı. Aktarım geçmişini yeniden açın.");
+       if(!panel.isConnected)return;
+       const reasons=[["finalized","ön kayıt durumunda değil"],["edited","sonradan değiştirildi"],["documents","evrak bağlı"],["finance","muhasebe kaydı bağlı"],["missing","kayıt bulunamadı"]].filter(([k])=>number(out[k])>0).map(([k,t])=>number(out[k])+" "+t);
+       reset();busy=false;
+       await showHistory(offset,number(out.undone)+" ön kayıt geri alındı."+(reasons.length?" Değiştirilmeyenler: "+reasons.join(", ")+".":""));
+       if(number(out.undone))void load(root,"").catch(()=>{});
+      }catch(err){if(historyBox.isConnected)banner.textContent=err.message}
+      finally{busy=false;enabled.forEach(x=>x.disabled=false)}
+     };
+    }
+    for(const [label,next,show] of [["Önceki sayfa",Math.max(0,offset-25),offset>0],["Sonraki sayfa",offset+25,data.length===25]]){
+     if(!show)continue;const button=document.createElement("button");button.type="button";button.className="btn";button.textContent=label;historyBox.append(button);button.onclick=()=>{if(!busy)void showHistory(next)};
+    }
+   }
+   el("[data-history]").onclick=()=>{if(!busy)void showHistory()};
    const scope=(q,o)=>o==="all"?q:q.eq("organization_id",o);
    const sourceRows=(o,from)=>all("edu_enrollments","id,student_id,student_number,class_id,group_name,organization_id",q=>scope(q,o).eq("year_id",from).eq("status","active"));
-   const targetRows=(o,to)=>all("edu_enrollments","student_id,organization_id",q=>scope(q,o).eq("year_id",to));
+   const targetRows=(o,to)=>all("edu_enrollments","student_id,organization_id",q=>scope(q,o).eq("year_id",to).neq("status","cancelled"));
    async function getProfiles(rows){
     const out=new Map(),ids=[...new Set(rows.map(x=>x.student_id))];
     for(let i=0;i<ids.length;i+=80){
@@ -206,27 +256,27 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
      }
      pickAll.onchange=()=>{for(const r of rows)if(r.cls.value)r.check.checked=pickAll.checked;sync()};
      sync();
+     let submitted=null;
      save.onclick=async()=>{
       if(busy||state.role!=="owner"||n!==revision)return;
-      const chosenRows=rows.filter(r=>r.check.checked), payload=chosenRows.map(r=>({workspace_id:WS,organization_id:r.x.organization_id,year_id:to,student_id:r.x.student_id,student_number:r.x.student_number,class_id:r.cls.value,group_name:r.group.value.trim()||null,status:"draft"}));
+      const chosenRows=rows.filter(r=>r.check.checked), payload=chosenRows.map(r=>({source_id:r.x.id,target_class_id:r.cls.value,new_group:r.group.value.trim()||null,previous_class_id:r.x.class_id||null,previous_number:r.x.student_number??null,previous_group:r.x.group_name??null}));
       if(!payload.length||chosenRows.some(r=>!r.options.some(c=>c.id===r.cls.value))){outcome.textContent="Seçilen kayıtlar için geçerli bir sınıf belirleyin.";return}
+      if(payload.length>250){outcome.textContent="Bir aktarımda en fazla 250 öğrenci seçin.";return}
       if(!confirm(payload.length+" öğrenci için yeni dönemde ön kayıt açılsın mı?"))return;
       busy=true;const enabled=[...panel.querySelectorAll("button,select,input")].filter(x=>!x.disabled);enabled.forEach(x=>x.disabled=true);
       outcome.textContent="Kayıtlar son kez kontrol ediliyor…";
       try{
-       const [fresh,freshTarget,freshClass,freshProfiles]=await Promise.all([sourceRows(o,from),targetRows(o,to),all("edu_classes","id,organization_id",q=>scope(q,o).eq("year_id",to)),getProfiles(chosenRows.map(r=>r.x))]);
+       const fingerprint=JSON.stringify(payload);
+       if(!submitted||submitted.fingerprint!==fingerprint)submitted={fingerprint,id:globalThis.crypto.randomUUID()};
+       const {data:saved,error}=await sb.rpc("edu_transfer_commit_v1",{p_workspace:WS,p_source:from,p_target:to,p_batch:submitted.id,p_rows:payload});
+       if(error||!saved?.id){
+        const known=["Eski dönem","Öğrenci profili","Sınıf artık","Öğrencinin yeni kaydı","Eğitim yıllarını"];
+        throw Error(known.some(t=>String(error?.message??"").startsWith(t))?error.message:"Ön kayıt sonucu doğrulanamadı. Aynı seçimi yeniden onaylayabilir veya aktarım geçmişini kontrol edebilirsiniz.");
+       }
        if(!panel.isConnected)return;
-       const freshCounts=new Map();
-       for(const x of fresh)freshCounts.set(key(x),(freshCounts.get(key(x))||0)+1);
-       const freshRows=new Map(fresh.map(x=>[x.id,x])), freshKeys=new Set(freshTarget.map(key)), classMap=new Map(freshClass.map(x=>[x.id,x.organization_id]));
-       if(chosenRows.some(({x,cls})=>{
-        const r=freshRows.get(x.id);
-        return !r||key(r)!==key(x)||freshCounts.get(key(x))!==1||r.student_number!==x.student_number||r.group_name!==x.group_name||r.class_id!==x.class_id||freshKeys.has(key(x))||freshProfiles.get(x.student_id)?.profile_status!=="active"||classMap.get(cls.value)!==x.organization_id;
-       }))throw Error("Önizlemeden sonra kayıt veya sınıf değişti. Yeniden önizleyin.");
-       const {error}=await sb.from("edu_enrollments").insert(payload);
-       if(error)throw Error("Ön kayıtlar kaydedilemedi. Yeniden önizleyip kayıtları kontrol edin.");
-       if(!panel.isConnected)return;
-       results.textContent=payload.length+" ön kayıt yeni eğitim yılına kaydedildi. Eski dönem kayıtları değişmedi.";
+       results.replaceChildren();
+       const result=document.createElement("p");result.textContent=saved.created+" ön kayıt yeni eğitim yılına kaydedildi. Eski dönem kayıtları değişmedi.";results.append(result);
+       const link=document.createElement("button");link.type="button";link.className="btn";link.textContent="Aktarım geçmişini aç";link.onclick=()=>{if(!busy)void showHistory()};results.append(link);
        toast("Dönem aktarımı tamamlandı.");
        void load(root,"").catch(()=>{});
       }catch(err){if(panel.isConnected)outcome.textContent=err.message}
