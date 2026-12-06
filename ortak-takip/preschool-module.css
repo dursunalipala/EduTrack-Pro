@@ -13,3 +13,5 @@
 #preschoolRoot [data-menu-day] label{display:block;font-size:14px;color:#475569}
 #preschoolRoot :is([data-menu-status],[data-file-status]){font-size:13px;color:#475569;overflow-wrap:anywhere}
 #preschoolRoot [data-menu-file]::file-selector-button{border:0;border-radius:8px;background:#e8eef7;color:#142b49;padding:10px;font:inherit;margin-right:8px}
+
+#preschoolRoot button[data-scan-main],#preschoolRoot button.ps-scan{display:block;width:100%;min-height:48px;padding:12px 16px;margin:8px 0;border:1px solid #142b49;border-radius:12px;background:#142b49;color:#fff;font:inherit;font-weight:700;white-space:normal;cursor:pointer}#preschoolRoot button[data-scan-main]:disabled,#preschoolRoot button.ps-scan:disabled{opacity:.55;cursor:wait}
