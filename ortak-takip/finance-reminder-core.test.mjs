@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source=await readFile(new URL('./finance-reminder-core.js',import.meta.url),'utf8');
+const {reminderCandidates,reminderDefaults}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const now=new Date('2026-12-06T07:00:00Z');
+const settings={...reminderDefaults,enabled:true,channels:['email','email','sms']};
+const base={verified:true,recipientVerified:true,organizationId:'org',contractId:'contract',installmentId:'one',remainingCents:10000,dueDate:'2026-12-07',availableChannels:['email']};
+const run=(installments,overrides={})=>reminderCandidates({settings,installments,now,...overrides});
+assert.equal(run([base])[0].kind,'before');
+assert.equal(run([{...base,dueDate:'2026-12-05'}])[0].kind,'after');
+assert.equal(run([base,base]).length,1);
+for(const change of [{remainingCents:0},{cancelled:true},{optOut:true},{verified:false},{recipientVerified:false},{dueDate:'2026-12-06'},{dueDate:'2026-12-08'},{availableChannels:[]}])assert.equal(run([{...base,...change}]).length,0);
+assert.equal(run([base],{settings:reminderDefaults}).length,0);
+assert.equal(run([base],{now:new Date('2026-12-06T06:59:00Z')}).length,0);
+assert.equal(run([base])[0].remainingCents,10000);
+console.log('Reminder scheduling regression tests passed');
