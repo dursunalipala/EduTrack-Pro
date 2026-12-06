@@ -5,7 +5,8 @@ export function createFinanceModule({sb,WS,state,esc}){
  async function mount(){
  const root=document.getElementById('financeRoot');if(!root||state.role!=='owner')return;
  try{
- const results=await Promise.all([sb.from('hr_organizations').select('id,name').eq('workspace_id',WS),sb.from('edu_enrollments').select('id,organization_id,edu_students(first_name,last_name)').eq('workspace_id',WS),sb.from('fin_contracts').select('id,enrollment_id,total_amount,gross_amount,discount_amount,revision,cancelled_at'),sb.from('fin_receipts').select('id,contract_id,amount,method,received_at,cancelled_at'),sb.from('fin_installments').select('contract_id,due_date,amount').order('due_date')]);
+ const fetchPages=async(table,fields,workspace=false,byDue=false)=>{const data=[];for(let offset=0;;offset+=500){let q=sb.from(table).select(fields);if(workspace)q=q.eq('workspace_id',WS);if(byDue)q=q.order('due_date');const r=await q.order('id').range(offset,offset+499);if(r.error)throw r.error;if(!Array.isArray(r.data))throw Error('Finans verisi eksik.');data.push(...r.data);if(r.data.length<500)return {data};}};
+ const results=await Promise.all([fetchPages('hr_organizations','id,name',true),fetchPages('edu_enrollments','id,organization_id,edu_students(first_name,last_name)',true),fetchPages('fin_contracts','id,enrollment_id,total_amount,gross_amount,discount_amount,revision,cancelled_at'),fetchPages('fin_receipts','id,contract_id,amount,method,received_at,cancelled_at'),fetchPages('fin_installments','id,contract_id,due_date,amount',false,true)]);
  if(!root.isConnected||state.role!=='owner'||state.view!=='finance')return;
  if(results.some(r=>r.error))throw Error('Finans verileri alınamadı.');
  const [orgs,enrollments,contracts,receipts,installments]=results.map(r=>r.data||[]);
