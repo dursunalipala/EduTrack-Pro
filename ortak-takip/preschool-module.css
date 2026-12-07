@@ -49,3 +49,9 @@
 #preschoolRoot .ps-student input:not([type=checkbox]),#preschoolRoot .ps-student select,#preschoolRoot .ps-student textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #dbe3ed;border-radius:10px;background:white;font:inherit}
 #preschoolRoot .ps-student [hidden]{display:none!important}
 #preschoolRoot .ps-panel{min-width:0;max-width:100%}
+
+/* Consistent form layout across preschool panels */
+#preschoolRoot .ps-panel label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;align-items:start;margin:10px 0}
+#preschoolRoot .ps-panel input:not([type=checkbox]):not([type=radio]),#preschoolRoot .ps-panel textarea,#preschoolRoot .ps-panel select{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font:inherit;border:1px solid #dbe3ed;border-radius:10px;padding:10px;background:#fff;min-height:44px}
+#preschoolRoot .ps-panel textarea{min-height:90px;resize:vertical}
+#preschoolRoot .ps-panel button:not([data-photo]){overflow-wrap:break-word;word-break:normal}
