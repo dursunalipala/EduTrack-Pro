@@ -6,7 +6,7 @@ const paths={users:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-4a6 6 0 0 1 12 
 const icon=(k,c)=>'<svg viewBox="0 0 24 24" aria-hidden="true" style="color:'+c+'">'+(paths[k]||paths.note)+'</svg>';
 const view=()=>'<section id="preschoolRoot"></section>';
 async function mount(){const root=document.getElementById("preschoolRoot");if(!root)return;if(state.role!=="owner"){root.textContent="Bu merkez için yetkiniz yok.";return}
-if(!document.querySelector('link[data-preschool]')){const l=document.createElement("link");l.rel="stylesheet";l.href="./preschool-module.css?v=1";l.dataset.preschool="1";document.head.append(l)}
+if(!document.querySelector('link[data-preschool]')){const l=document.createElement("link");l.rel="stylesheet";l.href="./preschool-module.css?v=20261207-2";l.dataset.preschool="1";document.head.append(l)}
 const tile=([t,k,c])=>'<button type="button" class="ps-tile" data-ps="'+e(t)+'">'+icon(k,c)+e(t)+'</button>';
 root.innerHTML='<div class="ps-head"><div class="ps-brand">ORTAK TAKİP</div><h2>Anaokulu Merkezi</h2><div>Yönetim paneli</div></div><div class="ps-grid">'+groups.slice(0,3).map(tile).join("")+'</div><h3>Günlük işlemler</h3><div class="ps-grid ps-daily">'+groups.slice(3).map(tile).join("")+'</div><h3>Eğitim ve yönetim</h3><div class="ps-list">'+links.map(t=>'<button type="button" data-ps="'+e(t)+'">'+icon("note","#2563eb")+e(t)+'<span>›</span></button>').join("")+'</div><div class="ps-panel" id="psDetail" hidden></div><nav class="ps-nav">'+["Bugün","Sınıflar","Eğitim","İletişim","Menü"].map((t,i)=>'<button type="button" data-ps="'+t+'">'+icon(["school","users","note","heart","note"][i],"#2563eb")+t+'</button>').join("")+'</nav>';
 const panel=root.querySelector("#psDetail");let seq=0;
