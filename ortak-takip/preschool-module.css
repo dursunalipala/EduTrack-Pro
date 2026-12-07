@@ -40,3 +40,12 @@
 #preschoolRoot [data-handover-body] textarea{min-height:80px;resize:vertical}
 #preschoolRoot [data-handover-body] button{width:100%;max-width:100%;margin:6px 0;word-break:normal;overflow-wrap:break-word}
 #preschoolRoot [data-handover-body] h4{margin:18px 0 8px}
+
+/* Shared student cards: no flex compression or :has dependency */
+#preschoolRoot .ps-student{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-width:0;padding:14px 0}
+#preschoolRoot .ps-student>strong{min-width:0;word-break:normal;overflow-wrap:break-word;line-height:1.4}
+#preschoolRoot .ps-student>:not(.ps-photo):not(strong){grid-column:1/-1;min-width:0;max-width:100%;width:100%}
+#preschoolRoot .ps-student label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;white-space:normal}
+#preschoolRoot .ps-student input:not([type=checkbox]),#preschoolRoot .ps-student select,#preschoolRoot .ps-student textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #dbe3ed;border-radius:10px;background:white;font:inherit}
+#preschoolRoot .ps-student [hidden]{display:none!important}
+#preschoolRoot .ps-panel{min-width:0;max-width:100%}
