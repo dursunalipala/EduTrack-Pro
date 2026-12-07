@@ -4009,7 +4009,7 @@ boot().catch(e=>{error(e);showAuth();$("#authmsg").textContent="Oturum kontrolü
 
 (()=>{
 const roles=[["ust_yonetici","Üst Yönetici"],["yonetici","Yönetici"],["mudur","Müdür"],["mudur_yardimcisi","Müdür Yardımcısı"],["kayit_danismani","Kayıt Danışmanı"],["muhasebe","Muhasebe"],["ogretmen","Öğretmen"],["memur","Memur"],["izleyici","İzleyici"]];
-const modules=[["overview","Genel Bakış"],["tasks","Görevler"],["catalog","İş Havuzu"],["calendar","Takvim"],["goals","Hedefler"],["streams","İş Grupları"],["reports","Raporlama"],["appointments","Randevu"],["notifications","Bildirimler"],["digital","Dijital Merkez"],["ai","Yapay Zekâ"],["inspection","Teftiş"],["documents","Evrak Merkezi"],["members","Ortaklar ve Ekip"]];
+const modules=[["overview","Genel Bakış"],["tasks","Görevler"],["catalog","İş Havuzu"],["calendar","Takvim"],["goals","Hedefler"],["streams","İş Grupları"],["reports","Raporlama"],["appointments","Randevu"],["notifications","Bildirimler"],["digital","Dijital Merkez"],["ai","Yapay Zekâ"],["inspection","Teftiş"],["documents","Evrak Merkezi"],["members","Ortaklar ve Ekip"],["preschool","Anaokulu Yönetim Merkezi"],["preschoolTeacher","Anaokulu Öğretmen Paneli"]];
 const actions=[["view","Gör"],["create","Ekle"],["edit","Düzenle"],["delete","Sil"],["approve","Onay"],["manage","Yönet"]];
 const endpoint="https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-admin";
 let access=[];
@@ -4022,7 +4022,7 @@ async function request(body){
 }
 function defaults(role){
  const out={};
- modules.forEach(([m])=>{const allowed=role==="izleyici"?["overview","calendar"].includes(m):role==="muhasebe"?["overview","reports","documents","tasks"].includes(m):role==="kayit_danismani"?["overview","appointments","tasks","calendar"].includes(m):role==="memur"?["overview","documents","tasks","calendar"].includes(m):role==="ogretmen"?["overview","tasks","calendar","notifications"].includes(m):true;
+ modules.forEach(([m])=>{const allowed=m==="preschool"||m==="preschoolTeacher"?false:role==="izleyici"?["overview","calendar"].includes(m):role==="muhasebe"?["overview","reports","documents","tasks"].includes(m):role==="kayit_danismani"?["overview","appointments","tasks","calendar"].includes(m):role==="memur"?["overview","documents","tasks","calendar"].includes(m):role==="ogretmen"?["overview","tasks","calendar","notifications"].includes(m):true;
  out[m]={view:allowed,create:allowed&&role!=="izleyici",edit:allowed&&role!=="izleyici",delete:false,approve:false,manage:false};
  });return out;
 }
