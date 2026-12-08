@@ -833,7 +833,7 @@ import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1"
 import {createAppointmentModule} from "./appointments-module.js?v=20261203-sil";
 import {createHrModule} from "./hr-module.js?v=20261119-hrai2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
-import {createPreschoolModule} from "./preschool-module.js?v=20261208-1";
+import {createPreschoolModule} from "./preschool-module.js?v=20261208-2";
 import {createEducationModule} from "./education-module.js?v=20261207-5";
 import {createMeetingModule} from "./meeting-module.js?v=20261120-central2";
 import {readMebCalendar} from "./meb-calendar-reader.js";
@@ -2051,7 +2051,7 @@ if(!document.hidden){
  recordSecurityActivity(true);
 }
 setupAccountMenu();openTaskFromSharedLink();startInAppNotifications();void checkPushAccountOwner()}
-async function refresh(){try{await fetchAll();render()}catch(e){error(e)}}
+async function refresh(){try{state.preschoolManager=false;if(state.role==="manager"){const r=await sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS});state.preschoolManager=!r.error&&r.data?.view===true}await fetchAll();render()}catch(e){error(e)}}
 const streamName=id=>state.streams.find(s=>s.id===id)?.name||"Genel",memberName=id=>state.profiles.find(p=>p.id===id)?.full_name||state.members.find(m=>m.user_id===id)?.user_id.slice(0,8)||"Atanmadı";
 
 const memberWhatsAppPhone=id=>state.profiles.find(p=>p.id===id)?.whatsapp_phone||"";
@@ -2335,7 +2335,7 @@ function bindModuleAssistant(view){
 }
 function render(){
  const shell=$("#shell");
- if(["education","finance","preschool","media"].includes(state.view)&&state.role!=="owner")state.view="overview";
+ if((["education","finance","media"].includes(state.view)||(state.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner")state.view="overview";
  if(isStaff()&&!["overview","tasks","digital","appointments","profile","hr","meetings","preschoolTeacher"].includes(state.view))state.view="overview";
  shell.classList.toggle("simple-mode",isStaff());
  shell.classList.toggle("staff-mode",isStaff());
@@ -2345,7 +2345,7 @@ function render(){
  const fullNames={preschoolTeacher:"Anaokulu Öğretmen Paneli",media:"Medya ve Arşiv Merkezi",preschool:"Anaokulu Merkezi",finance:"Muhasebe Merkezi",education:"Öğrenci Kayıt Merkezi",overview:"Genel Bakış",appointments:"Randevu Merkezi",tasks:"Görev Takibi",catalog:"İş ve Görev Havuzu",calendar:"Takvim",goals:"Performans ve Hedefler",streams:"İş Grupları",reports:"Raporlama",notifications:"Bildirimler",digital:"Dijital Merkez",inspection:"Teftiş / Ön Denetim",documents:"Evrak Merkezi",ai:"Yapay Zekâ Asistanı",members:"Ortaklar ve Ekip",hr:"İnsan Kaynakları",meetings:"Toplantı Merkezi"};
  document.querySelectorAll("#nav button").forEach(b=>{
    const simple=(isStaff()?["overview","tasks","digital","appointments","hr"]:["overview","tasks","calendar","appointments","digital","inspection","documents","ai","reports","hr","meetings","preschoolTeacher"]).includes(b.dataset.view);
-   b.dataset.simpleNav=simple?"1":"0";b.hidden=(isStaff()&&!simple)||(["education","finance","preschool","media"].includes(b.dataset.view)&&state.role!=="owner");
+   b.dataset.simpleNav=simple?"1":"0";b.hidden=(isStaff()&&!simple)||((["education","finance","media"].includes(b.dataset.view)||(b.dataset.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner");
    const ic=b.querySelector(".ic")?.textContent||"•";
    b.innerHTML='<span class="ic">'+esc(ic)+'</span> '+esc((state.simpleMode||isStaff())?(menuNames[b.dataset.view]||fullNames[b.dataset.view]):fullNames[b.dataset.view]);
  });
