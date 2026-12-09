@@ -1,0 +1,1 @@
+ALTER TABLE public.fin_pos_transactions ADD CONSTRAINT fin_pos_gross_components_check CHECK (gross_amount IS NOT NULL AND principal_amount IS NOT NULL AND additional_income IS NOT NULL AND gross_amount = principal_amount + additional_income);
