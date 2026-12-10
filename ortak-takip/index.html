@@ -2021,7 +2021,7 @@ async function showStaffEncouragements(){
  void refreshEncouragementUnread();
 }
 
-document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements()});
+document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#adminMessageForm")?.scrollIntoView({behavior:"smooth",block:"start"})}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
 async function usageReport(){
  if(state.role!=="owner")return;
  const since=new Date(Date.now()-30*86400000).toISOString();
@@ -3225,7 +3225,7 @@ function membersView(){
   statusActions+'</div></details></div></div>';
  }).join("");
  const pending=canManage()?state.invites.filter(i=>i.status==="pending").map(i=>'<div class="member"><div class="miniavatar">✉</div><div style="flex:1"><strong>'+esc(i.email)+'</strong><div class="small muted">Hesap oluşturması ve e-posta doğrulaması bekleniyor</div></div><span class="tag">'+esc(labels[i.role]||i.role)+' · Davet Bekliyor</span></div>').join(""):"";
- return '<div class="titlebar"><h2>Ortaklar ve Ekip</h2>'+(state.role==="owner"?'<button class="btn" id="openUsageReport">📊 Aktif Kullanım</button><button class="btn" id="openEncouragementSend">💬 Teşvik Mesajı</button><button class="btn" id="openSentEncouragements">📨 Gönderilen Mesajlar</button>':"")+(canManage()?'<button class="btn primary" id="newMember">+ Personel Ekle</button>':"")+'</div>'+
+ return '<div class="titlebar"><h2>Ortaklar ve Ekip</h2>'+(state.role==="owner"?'<button class="btn" id="openUsageReport">📊 Aktif Kullanım</button><button class="btn" id="openEncouragementSend">💬 Teşvik Mesajı</button><button class="btn" id="openSentEncouragements">📨 Gönderilen Mesajlar</button><button class="btn" id="openPopupCompose">🖼️ Pop-up Oluştur</button><button class="btn" id="openPopupReports">📊 Bildirim Raporları</button>':"")+(canManage()?'<button class="btn primary" id="newMember">+ Personel Ekle</button>':"")+'</div>'+
  '<section class="panel"><p class="small muted">Personeli pasife alın veya sistemden kaldırarak arşivleyin. Erişimi kapanır; eski görevleri, işlem kayıtları ve raporlardaki adı korunur. Arşivdeki personel tekrar aktifleştirilebilir. Bu işlemler yalnızca Admin yetkisindedir.</p>'+
  preschoolAccess+'<div class="member-tabs">'+tabs+'</div>'+
  '<h2>'+({active:"Aktif Ekip",inactive:"Pasif Personeller",archive:"Personel Arşivi"})[state.memberStatusTab]+' ('+counts[state.memberStatusTab]+')</h2>'+
