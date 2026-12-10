@@ -3113,7 +3113,7 @@ async function sendAdminMessage(form){
    if(!["image/jpeg","image/png","image/webp"].includes(popupFile.type)||popupFile.size>5242880)throw Error("Fotoğraf JPG/PNG/WEBP ve en fazla 5 MB olmalı.");
    const ext=popupFile.type==="image/png"?"png":popupFile.type==="image/webp"?"webp":"jpg";
    const imagePath=WS+"/"+crypto.randomUUID()+"."+ext;
-   let upload;try{upload=await sb.storage.from("popup-announcements").upload(imagePath,popupFile,{contentType:popupFile.type,upsert:false})}catch(uploadFailure){throw Error("Fotoğraf yükleme bağlantısı kurulamadı. İnternet bağlantısını kontrol edin; bildirim gönderilmedi. Ayrıntı: "+String(uploadFailure?.message||uploadFailure))}
+   let upload;try{const bytes=await popupFile.arrayBuffer();upload=await sb.storage.from("popup-announcements").upload(imagePath,bytes,{contentType:popupFile.type,upsert:false,cacheControl:"3600"})}catch(uploadFailure){throw Error("Fotoğraf yükleme bağlantısı kurulamadı. Bildirim gönderilmedi. Ayrıntı: "+String(uploadFailure?.message||uploadFailure))}
    if(upload.error)throw Error("Fotoğraf yüklenemedi: "+upload.error.message);
    payload.image_path=imagePath;payload.popup=true;
   }
