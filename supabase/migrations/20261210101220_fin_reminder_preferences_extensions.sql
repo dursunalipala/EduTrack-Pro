@@ -1,0 +1,1 @@
+alter table public.fin_reminder_preferences add column if not exists message_templates jsonb not null default '{}'::jsonb; alter table public.fin_reminder_preferences add column if not exists disabled_student_ids uuid[] not null default '{}'::uuid[];
