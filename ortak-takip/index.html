@@ -1375,6 +1375,9 @@ async function openInboxTask(id){
 function bindInAppNotifications(){
  const bell=$("#notifyBell"),panel=$("#notifyPanel");
  if(!bell||!panel)return;
+ // Keep the modal outside the hidden notification panel so it can open at startup.
+ const messageDetail=$("#notifyMessageDetail");
+ if(messageDetail&&messageDetail.parentElement!==document.body)document.body.appendChild(messageDetail);
  bell.onclick=()=>setInboxOpen(panel.hidden);
  $("#notifyClose").onclick=()=>setInboxOpen(false);
  $("#notifyAdminCompose").onclick=()=>{
