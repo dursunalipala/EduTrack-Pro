@@ -1340,7 +1340,7 @@ async function openInboxTask(id){
  if(n.kind==="admin_message"||n.kind==="staff_encouragement"){
   await markNotificationRead(id);
   const detail=$("#notifyMessageDetail");
-  detail.classList.toggle("popup-fullscreen",n.payload?.popup===true);
+  detail.classList.remove("popup-fullscreen");
   $("#notifyMessageTitle").textContent=n.title||(n.kind==="staff_encouragement"?"Teşvik Mesajı":"Admin mesajı");
   $("#notifyMessageBody").textContent=String(n.payload?.body||"");
   const oldImage=$("#notifyPopupImage");if(oldImage)oldImage.remove();
