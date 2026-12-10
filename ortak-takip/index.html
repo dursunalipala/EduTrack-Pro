@@ -3029,7 +3029,7 @@ function popupDraftView(){
  '<label>Mesaj<textarea id="popupDraftBody" maxlength="1500" placeholder="Duyuru metni"></textarea></label>'+
  '<label>Fotoğraf Ekle<input id="popupDraftImage" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
  '<div id="popupDraftPreview" class="small muted">Fotoğraf seçilmedi.</div>'+
- '<button type="button" class="btn" id="popupDraftToMessage">Metni alıcı seçimine aktar</button></section>';
+ '<div class="actions"><button type="button" class="btn" id="popupDraftFullPreview">Pop-up Ön İzleme</button><button type="button" class="btn primary" id="popupDraftToMessage">Metni alıcı seçimine aktar</button></div></section>';
 }
 function bindPopupDraft(){
  const input=$("#popupDraftImage");if(!input)return;
@@ -3039,6 +3039,14 @@ function bindPopupDraft(){
   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){input.value="";preview.textContent="JPG, PNG veya WEBP; en fazla 5 MB.";return}
   const img=document.createElement("img");img.alt="Pop-up fotoğraf ön izlemesi";img.style.cssText="max-width:100%;max-height:300px;object-fit:contain;border-radius:12px";
   const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;preview.append(img);
+ });
+ $("#popupDraftFullPreview")?.addEventListener("click",()=>{
+  const overlay=document.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(13,31,54,.75);display:flex;align-items:center;justify-content:center;padding:16px";
+  const card=document.createElement("div");card.style.cssText="background:white;border-radius:16px;padding:20px;width:min(100%,480px);max-height:85vh;overflow:auto";
+  const h=document.createElement("h2");h.textContent=$("#popupDraftTitle").value.trim()||"Pop-up duyurusu";card.append(h);
+  const file=input.files?.[0];if(file){const img=document.createElement("img");img.alt="Duyuru görseli";img.style.cssText="width:100%;max-height:320px;object-fit:contain";const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;card.append(img)}
+  const p=document.createElement("p");p.textContent=$("#popupDraftBody").value.trim();card.append(p);
+  const close=document.createElement("button");close.className="btn primary";close.type="button";close.textContent="Ön İzlemeyi Kapat";close.addEventListener("click",()=>overlay.remove());card.append(close);overlay.append(card);document.body.append(overlay);
  });
  $("#popupDraftToMessage")?.addEventListener("click",()=>{
   if(input.files?.length){toast("Fotoğraflı gönderim henüz etkin değil. Metin göndermek için fotoğrafı kaldırın.");return}
