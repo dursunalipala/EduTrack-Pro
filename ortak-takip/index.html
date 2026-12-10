@@ -2028,7 +2028,7 @@ async function showStaffEncouragements(){
  void refreshEncouragementUnread();
 }
 
-document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#adminMessageForm")?.scrollIntoView({behavior:"smooth",block:"start"});document.querySelector("#adminMessageForm input[name=title]")?.focus()}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
+document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#popupDraftPanel")?.scrollIntoView({behavior:"smooth",block:"start"});document.querySelector("#popupDraftTitle")?.focus()}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
 async function usageReport(){
  if(state.role!=="owner")return;
  const since=new Date(Date.now()-30*86400000).toISOString();
@@ -3022,6 +3022,33 @@ async function loadAdminMessages(){
   if(state.view==="notifications")render();
  }catch(e){console.warn("Admin mesaj geçmişi:",e?.message||e);toast("Mesaj geçmişi yüklenemedi.");state.adminHistoryLoaded=true}
 }
+function popupDraftView(){
+ if(state.role!=="owner")return "";
+ return '<section class="panel" id="popupDraftPanel"><h2>🖼️ Pop-up Oluştur</h2><p class="small muted">Görseli seçip ön izleyebilirsiniz. Fotoğraflı gönderim henüz etkin değildir.</p>'+
+ '<label>Başlık<input id="popupDraftTitle" maxlength="120" placeholder="Duyuru başlığı"></label>'+
+ '<label>Mesaj<textarea id="popupDraftBody" maxlength="1500" placeholder="Duyuru metni"></textarea></label>'+
+ '<label>Fotoğraf Ekle<input id="popupDraftImage" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+ '<div id="popupDraftPreview" class="small muted">Fotoğraf seçilmedi.</div>'+
+ '<button type="button" class="btn" id="popupDraftToMessage">Metni alıcı seçimine aktar</button></section>';
+}
+function bindPopupDraft(){
+ const input=$("#popupDraftImage");if(!input)return;
+ input.addEventListener("change",()=>{
+  const preview=$("#popupDraftPreview");preview.replaceChildren();
+  const file=input.files?.[0];if(!file){preview.textContent="Fotoğraf seçilmedi.";return}
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){input.value="";preview.textContent="JPG, PNG veya WEBP; en fazla 5 MB.";return}
+  const img=document.createElement("img");img.alt="Pop-up fotoğraf ön izlemesi";img.style.cssText="max-width:100%;max-height:300px;object-fit:contain;border-radius:12px";
+  const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;preview.append(img);
+ });
+ $("#popupDraftToMessage")?.addEventListener("click",()=>{
+  if(input.files?.length){toast("Fotoğraflı gönderim henüz etkin değil. Metin göndermek için fotoğrafı kaldırın.");return}
+  const title=$("#popupDraftTitle").value.trim(),body=$("#popupDraftBody").value.trim();
+  if(title.length<2||body.length<2){toast("Başlık ve mesaj en az iki karakter olmalı.");return}
+  const form=$("#adminMessageForm");if(!form)return;
+  form.querySelector('[name="title"]').value=title;form.querySelector('[name="body"]').value=body;
+  form.scrollIntoView({behavior:"smooth",block:"start"});toast("Alıcıları seçip Mesaj Gönder'e basın.");
+ });
+}
 function adminMessageComposer(){
  if(state.role!=="owner")return "";
  const people=state.members.filter(m=>m.is_active&&!m.archived_at);
@@ -3078,6 +3105,7 @@ async function sendAdminMessage(form){
  }catch(e){error(e)}finally{if(button)button.disabled=false}
 }
 function bindAdminMessageComposer(){
+ bindPopupDraft();
  const form=$("#adminMessageForm");if(!form)return;
  const checks=[...form.querySelectorAll('input[name="admin_recipients"]')];
  const all=$("#adminMessageAll");
@@ -3103,7 +3131,7 @@ function notificationsView(){
  '<section class="panel"><h2>Admin · Otomatik E-posta Yetkileri</h2><p class="small muted">Her personelin hangi otomatik e-postaları alacağını belirleyin. İşaretli = gönderim açık. Değişiklikler kaydedilir; uygulama içi bildirimler etkilenmez.</p><div class="tablewrap"><table><thead><tr><th>Personel</th>'+flags.map(([,label])=>'<th>'+esc(label)+'</th>').join("")+'</tr></thead><tbody>'+state.members.filter(m=>m.is_active&&!m.archived_at).map(m=>{const pref=state.notifyPrefs.find(p=>p.user_id===m.user_id)||{};return '<tr><td>'+esc(memberName(m.user_id))+'</td>'+flags.map(([key])=>'<td><label><input type="checkbox" data-admin-notify-user="'+esc(m.user_id)+'" data-admin-notify-key="'+key+'" '+(pref[key]!==false?"checked":"")+' aria-label="'+esc(memberName(m.user_id))+' '+key+'"></label></td>').join("")+'</tr>'}).join("")+'</tbody></table></div></section>':
  '<section class="panel"><h2>E-posta Bildirim Tercihlerim</h2><p class="small muted">E-posta bildirim türlerinizi Admin yönetir.</p><div class="notify-settings">'+flags.map(([key,label])=>'<label><input type="checkbox" disabled '+(own[key]!==false?"checked":"")+'> '+esc(label)+'</label>').join("")+'</div></section>';
  const logs=rows.map(r=>'<tr><td>'+esc(date(r.created_at))+'</td><td>'+esc(notifLabels[r.kind]||r.kind)+'</td><td>'+esc(memberName(r.recipient_id))+'</td><td>'+esc(r.payload?.title||"Genel rapor")+'</td><td>'+esc(notifStatus[r.status]||r.status)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">Henüz bildirim kaydı bulunmuyor.</td></tr>';
- return adminMessageComposer()+'<div class="titlebar"><h2>Otomatik Bildirimler</h2>'+(state.role==="owner"?'<button class="btn primary" id="sendNotificationBatch">Gönderimi Kontrol Et</button>':"")+'</div>'+
+ return popupDraftView()+adminMessageComposer()+'<div class="titlebar"><h2>Otomatik Bildirimler</h2>'+(state.role==="owner"?'<button class="btn primary" id="sendNotificationBatch">Gönderimi Kontrol Et</button>':"")+'</div>'+
  '<p class="small muted">Görev atama ve devir bildirimleri sıraya alınır; sistem her 5 dakikada bir gönderim kontrolü yapar. Günlük özet 18.30 Türkiye saati için planlanmıştır.</p>'+
  '<div class="kpi">'+stat("Sırada",pending,"Gönderim bekliyor")+stat("Gönderilen",sent,"Başarılı e-posta")+stat("Hata",failed,"Başarısız kayıt")+'</div>'+
  settings+'<section class="panel"><h2>Son Bildirimler</h2><div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Olay</th><th>Alıcı</th><th>Görev</th><th>Durum</th></tr></thead><tbody>'+logs+'</tbody></table></div></section>'+
