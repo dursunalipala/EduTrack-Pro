@@ -1210,6 +1210,8 @@ function setInboxOpen(open){
  if(open){void loadMyNotifications();void updatePushControls()}
  renderNotificationCenter();
 }
+const popupAutoShown=new Set();
+let popupAutoOpening=false;
 async function loadMyNotifications(){
  if(!state.user||securityLocked||inboxLoading)return;
  const currentUser=state.user.id,request=++inboxRequest;
@@ -1234,6 +1236,11 @@ async function loadMyNotifications(){
    state.userNotifications=rows;
    inboxUnreadTotal=countResult.count??rows.filter(n=>!n.read_at).length;
    renderNotificationCenter();
+   const pending=rows.filter(n=>n.kind==="admin_message"&&n.payload?.popup===true&&!n.read_at&&!popupAutoShown.has(n.id));
+   if(pending.length&&!popupAutoOpening&&!document.hidden&&!$("#shell").classList.contains("hide")){
+    const chosen=pending[pending.length-1];popupAutoShown.add(chosen.id);popupAutoOpening=true;
+    Promise.resolve().then(()=>openInboxTask(chosen.id)).catch(e=>console.warn("Pop-up açılamadı",e)).finally(()=>{popupAutoOpening=false});
+   }
   }
  }catch(e){console.warn("Uygulama bildirimleri yüklenemedi",e?.message||e);if($("#notifyPanel")&&!$("#notifyPanel").hidden)toast("Bildirimler yüklenemedi. Bağlantınızı kontrol edin.")}
  finally{inboxLoading=false}
