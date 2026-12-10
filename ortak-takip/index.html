@@ -1217,6 +1217,7 @@ function setInboxOpen(open){
 }
 const popupAutoShown=new Set();
 let popupAutoOpening=false;
+let activePopupNotificationId=null;
 async function loadMyNotifications(){
  if(!state.user||securityLocked||inboxLoading)return;
  const currentUser=state.user.id,request=++inboxRequest;
@@ -1242,7 +1243,7 @@ async function loadMyNotifications(){
    inboxUnreadTotal=countResult.count??rows.filter(n=>!n.read_at).length;
    renderNotificationCenter();
    const pending=rows.filter(n=>n.kind==="admin_message"&&n.payload?.popup===true&&!n.read_at&&!popupAutoShown.has(n.id));
-   if(pending.length&&!popupAutoOpening&&!document.hidden&&!$("#shell").classList.contains("hide")){
+   if(pending.length&&!popupAutoOpening&&!document.hidden&&!$("#shell").classList.contains("hide")&&$("#notifyMessageDetail").hidden){
     const chosen=pending[pending.length-1];popupAutoShown.add(chosen.id);popupAutoOpening=true;
     Promise.resolve().then(()=>openInboxTask(chosen.id)).catch(e=>console.warn("Pop-up açılamadı",e)).finally(()=>{popupAutoOpening=false});
    }
@@ -1338,7 +1339,7 @@ async function openInboxTask(id){
   return;
  }
  if(n.kind==="admin_message"||n.kind==="staff_encouragement"){
-  await markNotificationRead(id);
+  if(n.payload?.popup===true){activePopupNotificationId=id}else{activePopupNotificationId=null;await markNotificationRead(id)}
   const detail=$("#notifyMessageDetail");
   detail.classList.remove("popup-fullscreen");
   $("#notifyMessageTitle").textContent=n.title||(n.kind==="staff_encouragement"?"Teşvik Mesajı":"Admin mesajı");
@@ -1382,7 +1383,7 @@ function bindInAppNotifications(){
   state.view="notifications";render();
   $("#adminMessageForm")?.scrollIntoView({behavior:"smooth",block:"start"});
  };
- $("#notifyMessageClose").onclick=()=>{$("#notifyMessageDetail").hidden=true;$("#notifyBell")?.focus()};
+ $("#notifyMessageClose").onclick=()=>{$("#notifyMessageDetail").hidden=true;const id=activePopupNotificationId;activePopupNotificationId=null;if(id)void markNotificationRead(id);$("#notifyBell")?.focus()};
  $("#notifyMarkAll").onclick=()=>void markAllNotificationsRead();
  $("#notifyUndoButton").onclick=()=>void undoInboxDismissal();
  $("#enableDeviceNotifications").onclick=()=>void enablePushOnDevice();
@@ -1460,7 +1461,7 @@ function bindInAppNotifications(){
 function stopInAppNotifications(){
  inboxRequest++;
  if(inboxChannel){const old=inboxChannel;inboxChannel=null;void sb.removeChannel(old)}
- state.userNotifications=[];inboxUnreadTotal=0;lastInboxIds=null;playedSoundIds.clear();
+ state.userNotifications=[];inboxUnreadTotal=0;lastInboxIds=null;playedSoundIds.clear();popupAutoShown.clear();activePopupNotificationId=null;
  undoDismissedNotification=null;swipeGesture=null;
  if(undoDismissTimer){clearTimeout(undoDismissTimer);undoDismissTimer=null}
  $("#notifyPanel").hidden=true;$("#notifyBell").setAttribute("aria-expanded","false");
