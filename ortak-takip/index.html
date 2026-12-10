@@ -3113,13 +3113,13 @@ async function sendAdminMessage(form){
    if(!["image/jpeg","image/png","image/webp"].includes(popupFile.type)||popupFile.size>5242880)throw Error("Fotoğraf JPG/PNG/WEBP ve en fazla 5 MB olmalı.");
    const ext=popupFile.type==="image/png"?"png":popupFile.type==="image/webp"?"webp":"jpg";
    const imagePath=WS+"/"+crypto.randomUUID()+"."+ext;
-   const upload=await sb.storage.from("popup-announcements").upload(imagePath,popupFile,{contentType:popupFile.type,upsert:false});
-   if(upload.error)throw upload.error;
+   let upload;try{upload=await sb.storage.from("popup-announcements").upload(imagePath,popupFile,{contentType:popupFile.type,upsert:false})}catch(uploadFailure){throw Error("Fotoğraf yükleme bağlantısı kurulamadı. İnternet bağlantısını kontrol edin; bildirim gönderilmedi. Ayrıntı: "+String(uploadFailure?.message||uploadFailure))}
+   if(upload.error)throw Error("Fotoğraf yüklenemedi: "+upload.error.message);
    payload.image_path=imagePath;payload.popup=true;
   }
   const rows=ids.map(recipient_id=>({workspace_id:WS,recipient_id,kind:"admin_message",title,payload}));
-  const {error:e}=await sb.from("user_notifications").insert(rows);
-  if(e)throw e;
+  let result;try{result=await sb.from("user_notifications").insert(rows)}catch(sendFailure){throw Error("Bildirim kaydı oluşturulamadı; yeniden göndermeden önce gönderim geçmişini kontrol edin. "+String(sendFailure?.message||sendFailure))}
+  if(result.error)throw Error("Bildirim gönderilemedi: "+result.error.message);
   form.reset();
   state.adminHistoryLoaded=false;
   toast(ids.length+" kişiye Admin mesajı gönderildi.");
