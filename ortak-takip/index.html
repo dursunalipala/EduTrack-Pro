@@ -523,6 +523,13 @@ body *{visibility:hidden!important}
 
 .notify-message-detail[hidden]{display:none!important}
 .notify-message-detail{position:absolute;inset:0;z-index:5;background:#fff;display:flex;flex-direction:column;overflow:hidden}
+/* Yönetici mesajları için mobil uyumlu pop-up görünümü */
+.notify-message-detail:not([hidden]){position:fixed;inset:0;z-index:1200;background:rgba(12,31,54,.62);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.notify-message-detail:not([hidden]) .notify-message-head,.notify-message-detail:not([hidden]) .notify-message-content{width:min(100%,520px);box-sizing:border-box;background:#fff}
+.notify-message-detail:not([hidden]) .notify-message-head{border-radius:18px 18px 0 0;padding:14px 18px}
+.notify-message-detail:not([hidden]) .notify-message-content{border-radius:0 0 18px 18px;padding:18px;max-height:70vh;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:600px){.notify-message-detail:not([hidden]){padding:12px}.notify-message-detail:not([hidden]) .notify-message-content{max-height:75dvh}}
+
 .notify-message-head{padding:13px 16px;border-bottom:1px solid #e5edf3;display:flex;align-items:center;justify-content:space-between;color:#1b4c62}
 .notify-message-head button{border:0;border-radius:8px;background:#edf5f9;padding:5px 11px;font-size:22px;color:#2b5066}
 .notify-message-content{padding:20px;overflow-y:auto;overflow-wrap:anywhere;flex:1}
