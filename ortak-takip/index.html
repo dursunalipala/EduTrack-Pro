@@ -2028,7 +2028,7 @@ async function showStaffEncouragements(){
  void refreshEncouragementUnread();
 }
 
-document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#adminMessageForm")?.scrollIntoView({behavior:"smooth",block:"start"})}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
+document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#adminMessageForm")?.scrollIntoView({behavior:"smooth",block:"start"});document.querySelector("#adminMessageForm input[name=title]")?.focus()}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
 async function usageReport(){
  if(state.role!=="owner")return;
  const since=new Date(Date.now()-30*86400000).toISOString();
