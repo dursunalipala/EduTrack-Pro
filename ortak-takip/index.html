@@ -2062,7 +2062,7 @@ async function showStaffEncouragements(){
  void refreshEncouragementUnread();
 }
 
-document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#unifiedNotifyDraft")?.setAttribute("open","");document.querySelector("#unifiedNotifyDraft")?.scrollIntoView({behavior:"smooth",block:"start"});document.querySelector("#popupDraftTitle")?.focus()}if(e.target.closest("#openPopupReports")){state.view="notifications";render();document.querySelector(".admin-message-history")?.scrollIntoView({behavior:"smooth",block:"start"})}});
+document.addEventListener("click",e=>{if(e.target.closest("#openEncouragementSend"))void sendStaffEncouragement();if(e.target.closest("#openSentEncouragements"))void showSentEncouragements();if(e.target.closest("#openPopupCompose")){state.view="notifications";render();document.querySelector("#unifiedNotifyDraft")?.setAttribute("open","");document.querySelector("#unifiedNotifyDraft")?.scrollIntoView({behavior:"smooth",block:"start"});document.querySelector("#popupDraftTitle")?.focus()}if(e.target.closest("#openPopupReports")){state.view="notifications";render();const target=document.querySelector("#unifiedNotifyTarget");if(target){target.value="staff";target.dispatchEvent(new Event("change"))}const details=document.querySelector("#unifiedNotifyStaffDetails");if(details)details.open=true;const history=document.querySelector(".admin-message-history");if(history)history.scrollIntoView({behavior:"smooth",block:"start"});else toast("Gönderim geçmişi henüz yüklenmedi.")}});
 async function usageReport(){
  if(state.role!=="owner")return;
  const since=new Date(Date.now()-30*86400000).toISOString();
@@ -3088,6 +3088,7 @@ function bindPopupDraft(){
   const title=$("#popupDraftTitle").value.trim(),body=$("#popupDraftBody").value.trim();
   if(title.length<2||body.length<2){toast("Başlık ve mesaj en az iki karakter olmalı.");return}
   const form=$("#adminMessageForm");if(!form)return;
+  const audience=$("#unifiedNotifyTarget");if(audience){audience.value="staff";audience.dispatchEvent(new Event("change"))}
   const staffDetails=$("#unifiedNotifyStaffDetails");if(staffDetails)staffDetails.open=true;
   form.querySelector('[name="title"]').value=title;form.querySelector('[name="body"]').value=body;
   form.scrollIntoView({behavior:"smooth",block:"start"});toast("Alıcıları seçip Mesaj Gönder'e basın.");
