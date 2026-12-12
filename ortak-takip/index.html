@@ -3137,7 +3137,26 @@ async function bindSchoolRecipientSelector(){
    count();
   }catch(e){if(v!==version)return;container.textContent="Sınıflar yüklenemedi: "+String(e.message||e)}
  };
- button.onclick=()=>{const selected=[...container.querySelectorAll('input[data-school-student]:checked')];$("#schoolRecipientStatus").textContent=selected.length+" öğrenci seçildi. "+($("#schoolRecipientType").selectedOptions[0]?.textContent||"")+" için hesap eşleştirmesi ve güvenli gönderim bağlantısı henüz tamamlanmadı; bildirim gönderilmedi.";};
+ button.onclick=async()=>{
+  const selected=[...new Set([...container.querySelectorAll('input[data-school-student]:checked')].map(x=>x.dataset.schoolStudent))];
+  const status=$("#schoolRecipientStatus"),type=$("#schoolRecipientType").value;
+  if(!selected.length)return;
+  button.disabled=true;status.textContent="Öğrenci ve veli hesapları kontrol ediliyor...";
+  try{
+   await requireActiveSession();
+   const {data:enrollments,error:ee}=await sb.from("edu_enrollments").select("id,student_id").eq("workspace_id",WS).in("id",selected);
+   if(ee)throw ee;
+   const studentIds=[...new Set((enrollments||[]).map(x=>x.student_id).filter(Boolean))];
+   const {data:links,error:le}=studentIds.length?await sb.from("preschool_guardian_access").select("student_id,user_id,active").eq("workspace_id",WS).eq("active",true).in("student_id",studentIds):{data:[],error:null};
+   if(le)throw le;
+   const covered=new Set((links||[]).filter(x=>x.user_id).map(x=>x.student_id));
+   const users=new Set((links||[]).map(x=>x.user_id).filter(Boolean));
+   const missing=studentIds.length-covered.size;
+   const studentNotice=type!=="guardian"?" Öğrenci giriş hesapları bu bağlantıda henüz doğrulanmıyor.":"";
+   status.textContent=selected.length+" öğrenci seçildi · "+covered.size+" öğrencinin aktif veli bağlantısı var · "+users.size+" benzersiz veli hesabı · "+missing+" öğrencinin aktif veli bağlantısı yok."+studentNotice+" Bu bir ön kontroldür; bildirim gönderilmedi.";
+  }catch(e){status.textContent="Hesap kontrolü tamamlanamadı: "+String(e.message||e)+". Bildirim gönderilmedi."}
+  finally{button.disabled=false}
+ };
 }
 function adminMessageComposer(){
  if(state.role!=="owner")return "";
