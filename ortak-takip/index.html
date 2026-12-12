@@ -3061,6 +3061,7 @@ function popupDraftView(){
  return '<section class="panel" id="popupDraftPanel"><h2>🖼️ Pop-up Oluştur</h2><p class="small muted">Görsel seçip ön izleyin. Alıcı seçimine aktararak duyuruyu gönderebilirsiniz.</p>'+
  '<label>Başlık<input id="popupDraftTitle" maxlength="120" placeholder="Duyuru başlığı"></label>'+
  '<label>Mesaj<textarea id="popupDraftBody" maxlength="1500" placeholder="Duyuru metni"></textarea></label>'+
+ '<label>Gönderim türü<select id="popupDraftDelivery"><option value="notification">Normal bildirim</option><option value="popup" selected>Pop-up</option><option value="both">Bildirim + Pop-up</option></select></label>'+
  '<label>Fotoğraf Ekle<input id="popupDraftImage" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
  '<div id="popupDraftPreview" class="small muted">Fotoğraf seçilmedi.</div>'+
  '<div class="actions"><button type="button" class="btn" id="popupDraftFullPreview">Pop-up Ön İzleme</button><button type="button" class="btn primary" id="popupDraftToMessage">Metni alıcı seçimine aktar</button></div></section>';
@@ -3209,15 +3210,18 @@ async function sendAdminMessage(form){
   if(title.length<2||title.length>120||body.length<2||body.length>1500)throw Error("Başlık 2–120, mesaj 2–1500 karakter olmalı.");
   if(ids.length<1||ids.length>25||ids.some(id=>!valid.includes(id)))throw Error("En az bir aktif kullanıcı seçin.");
   const batchId=crypto.randomUUID();
-  const payload={body,sender_id:state.user.id,batch_id:batchId};
+  const delivery=$("#popupDraftDelivery")?.value||"notification";
+  const payload={body,sender_id:state.user.id,batch_id:batchId,delivery_type:delivery};
+  if(delivery==="popup"||delivery==="both")payload.popup=true;
   const popupFile=$("#popupDraftImage")?.files?.[0];
   if(popupFile){
+   if(delivery==="notification")throw Error("Fotoğraflı gönderim için Pop-up veya Bildirim + Pop-up seçin.");
    if(!["image/jpeg","image/png","image/webp"].includes(popupFile.type)||popupFile.size>5242880)throw Error("Fotoğraf JPG/PNG/WEBP ve en fazla 5 MB olmalı.");
    const ext=popupFile.type==="image/png"?"png":popupFile.type==="image/webp"?"webp":"jpg";
    const imagePath=WS+"/"+crypto.randomUUID()+"."+ext;
    let upload;try{const bytes=await popupFile.arrayBuffer();upload=await sb.storage.from("popup-announcements").upload(imagePath,bytes,{contentType:popupFile.type,upsert:false,cacheControl:"3600"})}catch(uploadFailure){throw Error("Fotoğraf yükleme bağlantısı kurulamadı. Bildirim gönderilmedi. Ayrıntı: "+String(uploadFailure?.message||uploadFailure))}
    if(upload.error)throw Error("Fotoğraf yüklenemedi: "+upload.error.message);
-   payload.image_path=imagePath;payload.popup=true;
+   payload.image_path=imagePath;
   }
   const rows=ids.map(recipient_id=>({workspace_id:WS,recipient_id,kind:"admin_message",title,payload}));
   let result;try{result=await sb.from("user_notifications").insert(rows)}catch(sendFailure){throw Error("Bildirim kaydı oluşturulamadı; yeniden göndermeden önce gönderim geçmişini kontrol edin. "+String(sendFailure?.message||sendFailure))}
