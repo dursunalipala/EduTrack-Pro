@@ -3080,6 +3080,54 @@ function bindPopupDraft(){
   form.scrollIntoView({behavior:"smooth",block:"start"});toast("Alıcıları seçip Mesaj Gönder'e basın.");
  });
 }
+function schoolRecipientSelectorView(){
+ if(state.role!=="owner")return "";
+ return '<section class="panel" id="schoolRecipientPanel"><h2>🎓 Öğrenci ve Veli Alıcı Seçimi</h2>'+
+ '<p class="small muted">Okul türünü seçin, sınıfı açın. Öğrencilerin tümü başlangıçta seçilidir; istemediklerinizin işaretini kaldırın. Bu ekran alıcı hazırlığı içindir; veli/öğrenci hesabı doğrulanmadan gönderim yapılmaz.</p>'+
+ '<label>Okul türü<select id="schoolRecipientOrg"><option value="">Okul seçiniz</option><option value="Özel Elit Anaokulu">Elit Anaokulu</option><option value="Özel Elit İlkokulu">Elit İlkokulu</option><option value="Özel Sultanbeyli Elit Akşam Lisesi">Elit Akşam Lisesi</option></select></label>'+
+ '<label>Alıcı türü<select id="schoolRecipientType"><option value="guardian">Veliler</option><option value="student">Öğrenciler</option><option value="both">Öğrenci ve veliler</option></select></label>'+
+ '<div id="schoolRecipientClasses" aria-live="polite" class="small muted">Okul türü seçildiğinde sınıflar burada listelenecek.</div>'+
+ '<p id="schoolRecipientSummary" class="small muted"></p>'+
+ '<button type="button" class="btn" id="schoolRecipientPrepare" disabled>Seçilenleri Gönderime Hazırla</button>'+
+ '<p class="small muted" id="schoolRecipientStatus">Hesap eşleştirmeleri doğrulanmadan toplu gönderim etkinleştirilmez.</p></section>';
+}
+async function bindSchoolRecipientSelector(){
+ const org=$("#schoolRecipientOrg");if(!org)return;
+ const container=$("#schoolRecipientClasses"),summary=$("#schoolRecipientSummary"),button=$("#schoolRecipientPrepare");
+ let rows=[],version=0;
+ const count=()=>{const checks=[...container.querySelectorAll('input[data-school-student]')];summary.textContent=checks.filter(x=>x.checked).length+" / "+checks.length+" öğrenci seçili";button.disabled=checks.filter(x=>x.checked).length===0};
+ org.onchange=async()=>{
+  const v=++version;rows=[];container.textContent="Öğrenciler yükleniyor...";summary.textContent="";button.disabled=true;
+  if(!org.value){container.textContent="Okul türü seçiniz.";return}
+  try{
+   const {data,error:e}=await sb.from("edu_accounting_registration_v1").select("enrollment_id,organization_name,grade,section,first_name,last_name,status").eq("workspace_id",WS).eq("organization_name",org.value).order("grade").order("section").order("last_name").limit(2000);
+   if(e)throw e;if(v!==version)return;
+   rows=(data||[]).filter(x=>x.enrollment_id);
+   const groups=new Map();
+   for(const x of rows){const k=(x.grade||"Sınıfsız")+" / "+(x.section||"Şubesiz");if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+   container.replaceChildren();
+   if(!groups.size){container.textContent="Bu okul türünde görüntülenebilir öğrenci kaydı bulunamadı.";return}
+   for(const [name,students] of groups){
+    const details=document.createElement("details");details.style.cssText="border:1px solid #dbe4ec;border-radius:10px;padding:12px;margin:9px 0";
+    const head=document.createElement("summary");head.style.cursor="pointer";head.textContent=name+" · "+students.length+" öğrenci";details.append(head);
+    const tools=document.createElement("div");tools.style.margin="10px 0";
+    const toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=true;toggle.setAttribute("aria-label",name+" tümünü seç");
+    tools.append(toggle,document.createTextNode(" Sınıfın tümünü seç"));details.append(tools);
+    const checks=[];
+    for(const student of students){
+     const label=document.createElement("label");label.style.cssText="display:block;padding:7px 2px";
+     const check=document.createElement("input");check.type="checkbox";check.checked=true;check.dataset.schoolStudent=student.enrollment_id;checks.push(check);
+     label.append(check,document.createTextNode(" "+[student.first_name,student.last_name].filter(Boolean).join(" ")));details.append(label);
+     check.onchange=()=>{toggle.checked=checks.every(c=>c.checked);toggle.indeterminate=!toggle.checked&&checks.some(c=>c.checked);count()};
+    }
+    toggle.onchange=()=>{checks.forEach(c=>c.checked=toggle.checked);toggle.indeterminate=false;count()};
+    container.append(details);
+   }
+   count();
+  }catch(e){if(v!==version)return;container.textContent="Sınıflar yüklenemedi: "+String(e.message||e)}
+ };
+ button.onclick=()=>{const selected=[...container.querySelectorAll('input[data-school-student]:checked')];$("#schoolRecipientStatus").textContent=selected.length+" öğrenci seçildi. "+($("#schoolRecipientType").selectedOptions[0]?.textContent||"")+" için hesap eşleştirmesi ve güvenli gönderim bağlantısı henüz tamamlanmadı; bildirim gönderilmedi.";};
+}
 function adminMessageComposer(){
  if(state.role!=="owner")return "";
  const people=state.members.filter(m=>m.is_active&&!m.archived_at);
@@ -3171,7 +3219,7 @@ function notificationsView(){
  '<section class="panel"><h2>Admin · Otomatik E-posta Yetkileri</h2><p class="small muted">Her personelin hangi otomatik e-postaları alacağını belirleyin. İşaretli = gönderim açık. Değişiklikler kaydedilir; uygulama içi bildirimler etkilenmez.</p><div class="tablewrap"><table><thead><tr><th>Personel</th>'+flags.map(([,label])=>'<th>'+esc(label)+'</th>').join("")+'</tr></thead><tbody>'+state.members.filter(m=>m.is_active&&!m.archived_at).map(m=>{const pref=state.notifyPrefs.find(p=>p.user_id===m.user_id)||{};return '<tr><td>'+esc(memberName(m.user_id))+'</td>'+flags.map(([key])=>'<td><label><input type="checkbox" data-admin-notify-user="'+esc(m.user_id)+'" data-admin-notify-key="'+key+'" '+(pref[key]!==false?"checked":"")+' aria-label="'+esc(memberName(m.user_id))+' '+key+'"></label></td>').join("")+'</tr>'}).join("")+'</tbody></table></div></section>':
  '<section class="panel"><h2>E-posta Bildirim Tercihlerim</h2><p class="small muted">E-posta bildirim türlerinizi Admin yönetir.</p><div class="notify-settings">'+flags.map(([key,label])=>'<label><input type="checkbox" disabled '+(own[key]!==false?"checked":"")+'> '+esc(label)+'</label>').join("")+'</div></section>';
  const logs=rows.map(r=>'<tr><td>'+esc(date(r.created_at))+'</td><td>'+esc(notifLabels[r.kind]||r.kind)+'</td><td>'+esc(memberName(r.recipient_id))+'</td><td>'+esc(r.payload?.title||"Genel rapor")+'</td><td>'+esc(notifStatus[r.status]||r.status)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">Henüz bildirim kaydı bulunmuyor.</td></tr>';
- return popupDraftView()+adminMessageComposer()+'<div class="titlebar"><h2>Otomatik Bildirimler</h2>'+(state.role==="owner"?'<button class="btn primary" id="sendNotificationBatch">Gönderimi Kontrol Et</button>':"")+'</div>'+
+ return popupDraftView()+schoolRecipientSelectorView()+adminMessageComposer()+'<div class="titlebar"><h2>Otomatik Bildirimler</h2>'+(state.role==="owner"?'<button class="btn primary" id="sendNotificationBatch">Gönderimi Kontrol Et</button>':"")+'</div>'+
  '<p class="small muted">Görev atama ve devir bildirimleri sıraya alınır; sistem her 5 dakikada bir gönderim kontrolü yapar. Günlük özet 18.30 Türkiye saati için planlanmıştır.</p>'+
  '<div class="kpi">'+stat("Sırada",pending,"Gönderim bekliyor")+stat("Gönderilen",sent,"Başarılı e-posta")+stat("Hata",failed,"Başarısız kayıt")+'</div>'+
  settings+'<section class="panel"><h2>Son Bildirimler</h2><div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Olay</th><th>Alıcı</th><th>Görev</th><th>Durum</th></tr></thead><tbody>'+logs+'</tbody></table></div></section>'+
@@ -3523,7 +3571,7 @@ document.querySelectorAll("[data-member-password]").forEach(b=>b.addEventListene
 }));
 document.querySelectorAll("[data-admin-notify-user]").forEach(c=>c.addEventListener("change",()=>saveNotifySetting(c.dataset.adminNotifyKey,c.checked,c,c.dataset.adminNotifyUser)));
 $("#sendNotificationBatch")?.addEventListener("click",sendNotificationBatch);
-bindAdminMessageComposer();
+bindAdminMessageComposer();void bindSchoolRecipientSelector();
 if(state.view==="notifications"&&state.role==="owner"&&!state.adminHistoryLoaded){
  state.adminHistoryLoaded=true;
  void loadAdminMessages();
