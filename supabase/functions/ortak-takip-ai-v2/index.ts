@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.95.0";
  */
 const WS="bd7ea9a8-f1b7-4c32-9c8c-44725374ac6b";
 const ORIGINS=new Set(["https://takip.elitkoleji.com.tr","https://ortak-takip.onrender.com"]);
-const MODES=new Set(["chat","agenda","suggestions","report"]);
+const MODES=new Set(["chat","agenda","suggestions","report","preschool"]);
 const DATA_LIMIT=250;
 const STR=(x:unknown,max=240)=>String(x??"").slice(0,max).trim();
 const scrub=(text:unknown,max=150)=>STR(text,max)
@@ -57,6 +57,25 @@ Deno.serve(async (req:Request)=>{
   .select("role,is_active").eq("workspace_id",WS).eq("user_id",user.id).maybeSingle();
  if(memberError||!member?.is_active||!["owner","manager"].includes(member.role))
    return reply(headers,{error:"Yönetim asistanı yalnızca Admin ve Yönetici hesaplarına açıktır."},403);
+ if(mode==="preschool"){
+ const age=Number(body?.age), topic=STR(body?.topic,40), kind=STR(body?.kind,20);
+ const topics=["Renkler","Sayılar","Doğa","Dil gelişimi","Hareket","Sosyal beceriler","Sanat","Müzik"];
+ if(![2,3,4,5,6].includes(age)||!topics.includes(topic)||!["plan","activity"].includes(kind))return reply(headers,{error:"Yaş, konu veya çalışma türü geçersiz."},400);
+ if(member.role!=="owner")return reply(headers,{error:"Bu özellik şu anda sistem sahibine açıktır."},403);
+ const key=(Deno.env.get("OPENAI_API_KEY")||"").trim();
+ if(!key||body?.allowAI!==true)return reply(headers,{error:"OpenAI bağlantısı veya veri gönderim onayı gerekli."},503);
+ const quotaClient=createClient(supaURL,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",{auth:{persistSession:false,autoRefreshToken:false}});
+ const q=await quotaClient.rpc("reserve_ortak_openai_v2_request",{p_workspace:WS,p_user:user.id});
+ if(q.error||!q.data)return reply(headers,{error:"Günlük kullanım kotası doldu veya doğrulanamadı."},429);
+ try{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ let response:Response;
+ try{response=await fetch("https://api.openai.com/v1/responses",{method:"POST",signal:controller.signal,headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({model:Deno.env.get("OPENAI_MODEL")||"gpt-6-luna",instructions:"Türkçe okul öncesi eğitim taslağı hazırla. Yaşa uygun, güvenli, oyun temelli etkinlikler öner. Amaç, süre, materyal, uygulama ve gözlem başlıklarını kullan. Küçük parça, boğulma ve alerji risklerine dikkat et. Öğretmen onayı gerektiğini belirt. Kişisel veri isteme, tanı koyma, resmi müfredat uyumu iddia etme.",input:age+" yaş grubu, "+topic+", "+(kind==="plan"?"haftalık eğitim planı":"tek etkinlik"),max_output_tokens:1300,store:false})})}finally{clearTimeout(timer)}
+ if(!response.ok)return reply(headers,{error:"Yapay zekâ servisi yanıt vermedi."},502);
+ const generated=msgToText(await response.json());if(!generated)return reply(headers,{error:"Boş yanıt alındı."},502);
+ return reply(headers,{source:"openai",modelConnected:true,text:generated.slice(0,8500),notice:"Öğretmen onayı gereken taslaktır."});
+ }catch{return reply(headers,{error:"Yapay zekâ bağlantısı başarısız."},502)}
+ }
  const [taskR,goalsR,eventsR,streamsR]=await Promise.all([
   sb.from("tasks").select("title,workstream_id,school_unit,status,priority,due_date,executor_id,assigned_to").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(DATA_LIMIT),
   sb.from("goals").select("title,school_unit,approval_status,target_value,actual_value,unit,period_start,period_end,owner_id").eq("workspace_id",WS).limit(120),
