@@ -39,13 +39,15 @@ export function relationshipFacts(records){
  }
  return facts;
 }
-export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment}){
+export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment,embedded=false,isCurrent=()=>state.view==="appointments"&&state.appointmentsModule?.tab==="relation"}){
+ const panelId=embedded?"appointmentRelationshipPanel":"relationshipPanel";
  let account=null,query="",groups=[],selected=-1,status="",ai="",aiStatus="",loading=false,aiLoading=false,rev=0,aiRev=0,excess=false;
  function reset(){account=state.user?.id||null;query="";groups=[];selected=-1;status=ai=aiStatus="";loading=aiLoading=excess=false;rev++;aiRev++}
  function ready(){if(account!==state.user?.id)reset()}
  function panel(){
   ready();
-  return '<section class="panel" id="relationshipPanel"><h3>Kişi ve kurum ilişkisi</h3><p class="muted">Ad, soyad veya tam telefonla arayın. Randevu, öğrenci, veli ve İK kayıtlarından yalnızca erişiminiz olanlar gösterilir.</p>'+
+  if(embedded)return '<div id="'+panelId+'"><div data-rel-results></div></div>';
+  return '<section class="panel" id="'+panelId+'"><h3>Kişi ve kurum ilişkisi</h3><p class="muted">Ad, soyad veya tam telefonla arayın. Randevu, öğrenci, veli ve İK kayıtlarından yalnızca erişiminiz olanlar gösterilir.</p>'+
    '<form data-rel-form style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label style="flex:1 1 210px">Ad, soyad veya telefon<input name="query" type="search" maxlength="100" autocomplete="off" value="'+esc(query)+'" placeholder="Örn. ad soyad veya 05…"></label><button type="submit" class="btn primary" '+(loading?"disabled":"")+'>Ara</button><button type="button" class="btn" data-rel-clear>Temizle</button></form><div data-rel-results></div></section>';
  }
  function results(){
@@ -62,7 +64,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   if(selected<0||!groups[selected])return x;
   const rows=groups[selected];
   x+='<article style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;padding:14px" data-rel-card><h3>Kurum ilişki kartı · '+esc(rows[0].full_name)+'</h3><p class="muted">Bu kart görülebilen kayıtlara dayanır; kimlik doğrulaması değildir.</p>'+
-   '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+
+   '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"&&typeof onOpenAppointment==="function"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+
    '<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>'+
    '<div class="actions"><button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button><button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
    (aiStatus?'<p role="status">'+esc(aiStatus)+'</p>':'')+(ai?'<h4>Yapay zekâ özeti</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(ai)+'</p>':'')+'</article>';
@@ -70,14 +72,15 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
  }
  function bind(){
   ready();
-  const root=document.getElementById("relationshipPanel");if(!root)return;
+  const root=document.getElementById(panelId);if(!root)return;
   const form=root.querySelector("[data-rel-form]");
-  const input=form.elements.query, submit=form.querySelector('[type="submit"]'), out=root.querySelector("[data-rel-results]");
-  const current=()=>state.view==="appointments"&&state.appointmentsModule?.tab==="relation"&&account===state.user?.id;
-  const draw=()=>{if(!root.isConnected)return;input.value=query;submit.disabled=loading;out.innerHTML=results()};
-  const repaint=()=>{if(current())document.getElementById("relationshipPanel")?._relRedraw?.()};
+  const input=form?.elements.query, submit=form?.querySelector('[type="submit"]'), out=root.querySelector("[data-rel-results]");
+  const current=()=>isCurrent()&&account===state.user?.id;
+  const draw=()=>{if(!root.isConnected)return;if(input&&input.value!==query)input.value=query;if(submit)submit.disabled=loading;out.innerHTML=results()};
+  const repaint=()=>{if(current())document.getElementById(panelId)?._relRedraw?.()};
   root._relRedraw=draw;draw();
   function clearResults(){status=ai=aiStatus="";groups=[];selected=-1;loading=aiLoading=excess=false;rev++;aiRev++}
+  if(form){
   input.addEventListener("input",()=>{query=input.value;clearResults();draw()});
   root.querySelector("[data-rel-clear]").onclick=()=>{query="";clearResults();draw();input.focus()};
   form.onsubmit=async ev=>{
@@ -99,6 +102,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    }catch{if(run===rev&&owner===state.user?.id&&current())status="Arama yapılamadı. Bağlantınızı ve oturumunuzu kontrol edin."}
    finally{if(run===rev&&owner===state.user?.id){loading=false;repaint()}}
   };
+  }
   out.onclick=async ev=>{
    const select=ev.target.closest("[data-rel-select]");
    if(select){selected=Number(select.dataset.relSelect);ai=aiStatus="";aiLoading=false;aiRev++;draw();out.querySelector("[data-rel-card]")?.scrollIntoView({block:"nearest"});return}
@@ -132,5 +136,61 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    finally{if(round===aiRev&&owner===state.user?.id){aiLoading=false;repaint()}}
   };
  }
- return {panel,bind,reset};
+ function presentRows(rows){
+  reset();const data=Array.isArray(rows)?rows:[];
+  excess=data.length>60;groups=groupRelationshipMatches(data.slice(0,60));
+  status=groups.length?groups.length+" eşleşme bulundu.":"Erişebildiğiniz kayıtlarda eşleşme bulunamadı.";
+  if(groups.length===1)selected=0;
+ }
+ return {panel,bind,reset,presentRows};
+}
+
+export function completedAppointmentPhone(value){
+ const raw=String(value??"").trim();
+ if(!raw||!/^\+?[0-9 ().-]+$/.test(raw))return "";
+ let n=raw.replace(/[^0-9]/g,"");
+ if(raw.startsWith("+")){if(!/^90[2-58]\d{9}$/.test(n))return "";n=n.slice(2)}
+ else if(n.startsWith("0090")){if(n.length!==14)return "";n=n.slice(4)}
+ else if(n.startsWith("90")&&n.length===12)n=n.slice(2);
+ else if(n.startsWith("0")&&n.length===11)n=n.slice(1);
+ return /^[2-58]\d{9}$/.test(n)?n:"";
+}
+export function bindAppointmentRelationshipCheck({form,sb,WS,state,requireActiveSession,relation,delay=500,isCurrent}){
+ const input=form.elements.namedItem("phone"),message=form.querySelector("[data-appt-relationship-state]");
+ const open=form.querySelector("[data-appt-relationship-open]"),body=form.querySelector("[data-appt-relationship-body]");
+ if(!input||!message||!open||!body||form.dataset.relationshipBound)return;
+ form.dataset.relationshipBound="1";
+ let timer=null,revision=0,number="",matches=[];
+ const owner=state.user?.id;
+ const valid=(version,key)=>form.isConnected&&isCurrent()&&owner===state.user?.id&&version===revision&&completedAppointmentPhone(input.value)===key;
+ const set=(text,match=false)=>{message.textContent=text;open.hidden=!match;open.setAttribute("aria-expanded","false");body.hidden=true;body.replaceChildren()};
+ function schedule(){
+  const next=completedAppointmentPhone(input.value);
+  if(number===next)return;
+  clearTimeout(timer);number=next;const version=++revision;matches=[];relation.reset();
+  if(!next){set("Telefon tamamlanınca mevcut kayıtlar otomatik kontrol edilir.");return}
+  set("Mevcut kayıtlar kontrol ediliyor…");
+  timer=setTimeout(async()=>{
+   if(!valid(version,next))return;
+   try{
+    await requireActiveSession();if(!valid(version,next))return;
+    const response=await sb.rpc("ortak_person_relationship_lookup",{p_workspace:WS,p_query:next});
+    if(!valid(version,next))return;
+    if(response.error)throw response.error;
+    matches=Array.isArray(response.data)?response.data:[];
+    const count=groupRelationshipMatches(matches.slice(0,60)).length;
+    if(count){set(count===1?"Bu telefonla ilişkili bir kayıt bulundu.":"Bu telefonla birden fazla eşleşme bulundu. Doğru kişiyi kartta seçin.",true)}
+    else set("Erişebildiğiniz kayıtlarda bu telefonla eşleşme bulunamadı.");
+   }catch{if(valid(version,next))set("Kayıt kontrolü yapılamadı. Randevuyu kaydetmeye devam edebilirsiniz.")}
+  },delay);
+ }
+ input.addEventListener("input",schedule);
+ input.addEventListener("blur",schedule);
+ open.onclick=()=>{
+  if(!matches.length||!valid(revision,number))return;
+  if(!body.hidden){body.hidden=true;open.setAttribute("aria-expanded","false");return}
+  relation.presentRows(matches);
+  body.innerHTML=relation.panel();body.hidden=false;open.setAttribute("aria-expanded","true");relation.bind();
+ };
+ schedule();
 }
