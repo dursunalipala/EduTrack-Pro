@@ -6,7 +6,7 @@ const statusLabel={
  student:{active:"Aktif kayıt",draft:"Ön kayıt / taslak",passive:"Pasif",withdrawn:"Ayrıldı",graduated:"Mezun",archived:"Arşiv"},
  guardian:{active:"Aktif öğrenciyle bağlantı",draft:"Ön kayıt / taslak bağlantısı",passive:"Pasif kayıt bağlantısı",withdrawn:"Geçmiş bağlantı",graduated:"Mezun kaydı bağlantısı",archived:"Arşiv bağlantısı"},
  candidate:{new:"Yeni başvuru",call:"Arama",interview:"Görüşme",offer:"Teklif",hired:"İşe alındı",rejected:"Olumsuz",waiting:"Bekliyor"},
- external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",listed_family:"Bu satırda anne, baba veya veli bilgisi var",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı",father:"Kaynakta baba adı",mother:"Kaynakta anne adı",guardian:"Kaynakta veli adı",payer:"Kaynakta ödeme sorumlusu"},
+ external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",listed_family:"Bu satırda anne, baba veya veli bilgisi var",listed_current:"Geçerli eğitim yılı listesi",listed_current_family:"Geçerli eğitim yılı listesi, aile bilgisi var",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı",father:"Kaynakta baba adı",mother:"Kaynakta anne adı",guardian:"Kaynakta veli adı",payer:"Kaynakta ödeme sorumlusu"},
  staff:{active:"Aktif görev",historical:"Geçmiş / planlanan görev"}
 };
 const labelStatus=r=>statusLabel[r.source]?.[r.record_status]||"";
@@ -123,38 +123,41 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    repaint();
   }catch{if(n===detailRev&&uid===state.user?.id&&isCurrent()){detailState="Kayıt ayrıntıları yüklenemedi.";repaint()}}
  }
- const sourceBucket=rows=>rows.every(r=>r.source==="external_list")?(rows[0].school||"Dış listeler"):"Ortak Takip";
- const familyFirst=rows=>rows.some(r=>r.record_status==="listed_family")?0:1;
+ const sourceBuckets=rows=>[...new Set(rows.map(r=>r.source==="external_list"?(r.school||"Dış listeler"):"Ortak Takip"))];
+ const hasFamily=rows=>rows.some(r=>r.record_status==="listed_family"||r.record_status==="listed_current_family");
+ const isCurrentList=rows=>rows.some(r=>r.record_status==="listed_current"||r.record_status==="listed_current_family");
+ function cardMarkup(rows){
+  const external=rows.every(r=>r.source==="external_list");
+  let x='<article id="'+panelId+'-card" style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;padding:14px" data-rel-card><h3>Kurum ilişki kartı · '+esc(rows[0].full_name)+'</h3><p class="muted">Bu kart görülebilen kayıtlara dayanır; kimlik doğrulaması değildir.</p>'+
+   (rows.length>1&&rows.every(r=>r.match_key.startsWith("verified_external:"))?'<p class="muted small">Ad-soyad ve telefon aynı olduğu için bu kayıtlar birlikte gösteriliyor. Kaynak satırları ayrı tutulur.</p>':"")+
+   '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"&&state.role!=="owner"&&typeof onOpenAppointment==="function"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+cardDetails(rows)+
+   (external?'<p class="muted small">Bu özel liste yapay zekâ özetine dahil edilmez.</p>':'<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>')+
+   '<div class="actions">'+(external?'':'<button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button>')+'<button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
+   (state.role==="owner"&&typeof onPrepareFollowup==="function"?'<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-rel-followup>Takip görevi hazırla</button></div>':"")+
+   (aiStatus?'<p role="status">'+esc(aiStatus)+'</p>':'')+(ai?'<h4>Yapay zekâ özeti</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(ai)+'</p>':'')+'</article>';
+  return x;
+ }
  function results(){
   if(!status&&!groups.length)return "";
   let x='<p role="status">'+esc(status)+'</p>';
   if(excess)x+='<p class="muted">İlk 60 kayıt gösteriliyor. Tam telefonla veya daha uzun bir adla aramayı daraltın.</p>';
   if(!groups.length)return x;
-  if(groups.length>1)x+='<p class="muted">Birden fazla eşleşme var. Aynı telefon farklı kişilere ait olabilir; kartı açmadan önce doğru kaydı seçin.</p>';
+  if(groups.length>1)x+='<p class="muted small">Eşleşmeye dokununca kartı hemen altında açılır.</p>';
   const buckets=new Map();
-  for(const rows of groups){const k=sourceBucket(rows);buckets.set(k,(buckets.get(k)||0)+1)}
-  const items=groups.map((rows,i)=>({rows,i})).filter(x=>sourceFilter==="all"||sourceBucket(x.rows)===sourceFilter);
-  if(sourceFilter!=="all")items.sort((a,b)=>familyFirst(a.rows)-familyFirst(b.rows)||a.i-b.i);
+  for(const rows of groups)for(const k of sourceBuckets(rows))buckets.set(k,(buckets.get(k)||0)+1);
+  const items=groups.map((rows,i)=>({rows,i})).filter(x=>sourceFilter==="all"||sourceBuckets(x.rows).includes(sourceFilter));
   if(!embedded&&buckets.size>1){
    const filters=[["all",groups.length],...[...buckets].sort((a,b)=>a[0]==="Genel İcmal"?-1:b[0]==="Genel İcmal"?1:a[0].localeCompare(b[0],"tr"))];
    x+='<div class="actions" role="group" aria-label="Kaynağa göre süz" style="margin:8px 0 12px">'+filters.map(([k,n])=>
      '<button type="button" class="btn '+(sourceFilter===k?'primary':'')+'" data-rel-source-filter="'+esc(k)+'" aria-pressed="'+(sourceFilter===k)+'" style="white-space:normal">'+esc((k==="all"?"Tüm kaynaklar":k)+" · "+n)+'</button>').join("")+'</div>';
   }
   x+='<div style="display:grid;gap:8px">'+items.map(({rows,i})=>{
-
    const r=rows[0],types=[...new Set(rows.map(y=>familyRole[y.record_status]||sourceLabel[y.source]))],schools=[...new Set(rows.map(y=>y.school).filter(Boolean))];
-   const hint=state.role==="owner"?"":r.phone_hint?" · Telefon sonu "+r.phone_hint:" · Telefon doğrulanmadı";
-   return '<button type="button" class="btn" style="text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-pressed="'+(selected===i)+'"><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(types.join(" · ")+hint+(schools.length?" · "+schools.join(", "):"")+(familyFirst(rows)===0?" · Aile bilgisi var":""))+'</span></button>';
+   const hint=state.role==="owner"?"":r.phone_hint?" · Telefon sonu "+r.phone_hint:"";
+   const labels=[types.join(" · ")+hint,schools.join(", "),isCurrentList(rows)?"Güncel dönem listesi":"",hasFamily(rows)?"Aile bilgisi var":"",rows.length>1?rows.length+" kayıt":""].filter(Boolean);
+   const open=selected===i;
+   return '<div data-rel-row="'+i+'" style="min-width:0"><button type="button" class="btn" style="display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-expanded="'+open+'" aria-pressed="'+open+'"'+(open?' aria-controls="'+panelId+'-card"':'')+'><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(labels.join(" · "))+'</span></button>'+(open?cardMarkup(rows):'')+'</div>';
   }).join("")+'</div>';
-  if(selected<0||!groups[selected])return x;
-  const rows=groups[selected];
-  const external=rows.every(r=>r.source==="external_list");
-  x+='<article style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;padding:14px" data-rel-card><h3>Kurum ilişki kartı · '+esc(rows[0].full_name)+'</h3><p class="muted">Bu kart görülebilen kayıtlara dayanır; kimlik doğrulaması değildir.</p>'+
-   '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"&&state.role!=="owner"&&typeof onOpenAppointment==="function"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+cardDetails(rows)+
-   (external?'<p class="muted small">Bu özel liste yapay zekâ özetine dahil edilmez.</p>':'<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>')+
-   '<div class="actions">'+(external?'':'<button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button>')+'<button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
-   (state.role==="owner"&&typeof onPrepareFollowup==="function"?'<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-rel-followup>Takip görevi hazırla</button></div>':"")+
-   (aiStatus?'<p role="status">'+esc(aiStatus)+'</p>':'')+(ai?'<h4>Yapay zekâ özeti</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(ai)+'</p>':'')+'</article>';
   return x;
  }
  function bind(){
@@ -200,11 +203,17 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    const filter=ev.target.closest("[data-rel-source-filter]");
    if(filter){
     const key=filter.dataset.relSourceFilter;
-    if(key!=="all"&&!groups.some(rows=>sourceBucket(rows)===key))return;
+    if(key!=="all"&&!groups.some(rows=>sourceBuckets(rows).includes(key)))return;
     sourceFilter=key;selected=-1;ai=aiStatus="";aiLoading=false;aiRev++;clearDetails();draw();return;
    }
    const select=ev.target.closest("[data-rel-select]");
-   if(select){selected=Number(select.dataset.relSelect);ai=aiStatus="";aiLoading=false;aiRev++;draw();void loadDetails(repaint);out.querySelector("[data-rel-card]")?.scrollIntoView({block:"nearest"});return}
+   if(select){
+    const next=Number(select.dataset.relSelect);if(!groups[next])return;
+    selected=selected===next?-1:next;
+    ai=aiStatus="";aiLoading=false;aiRev++;clearDetails();draw();
+    if(selected>=0){void loadDetails(repaint);out.querySelector("[data-rel-card]")?.scrollIntoView({block:"nearest"});}
+    return;
+   }
    const chosen=groups[selected];if(!chosen)return;
    if(ev.target.closest("[data-rel-followup]")&&state.role==="owner"){onPrepareFollowup?.();return}
    const sourceBtn=ev.target.closest("[data-rel-source]");
