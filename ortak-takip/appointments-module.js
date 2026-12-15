@@ -4,7 +4,7 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-address-match';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-narrow-draft';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
@@ -40,7 +40,15 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const opened=await onOpenPersonSource?.(r,data);
   if(fromForm&&opened&&state.user?.id===old){S().form=false;S().editingId=null;formRelation.reset()}
  };
- const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:openAppointmentSource,onOpenSource:openPersonSource,onPrepareFollowup:onPreparePersonFollowup});
+ const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:openAppointmentSource,onOpenSource:openPersonSource,onPrepareFollowup:onPreparePersonFollowup,onStartAppointment:({name,phone})=>{
+  if(state.role!=="owner"||state.view!=="appointments"||S().tab!=="relation"||S().form)return;
+  const draft=String(name||"").trim().slice(0,100);
+  if(draft.length<2)return;
+  formRelation.reset();
+  S().contactDraft={user:state.user?.id,full_name:draft,phone:/^\+[1-9]\d{7,14}$/.test(phone||"")?phone:""};
+  S().form=true;S().editingId=null;render();
+  requestAnimationFrame(()=>document.getElementById("apptForm")?.scrollIntoView({block:"start",behavior:"smooth"}));
+ }});
  const formRelationActive=()=>state.view==='appointments'&&S().form&&!S().editingId;
  const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive,onOpenSource:(r,d)=>openPersonSource(r,d,true),onPrepareFollowup:onPreparePersonFollowup});
  const importer=createAppointmentImporter({sb,WS,state,esc,toast,error,requireActiveSession,render,reload:()=>load(true),getRows:()=>S().rows,today});
@@ -233,12 +241,13 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
  function editForm(){
   const s=S(),r=s.editingId?s.rows.find(x=>x.id===s.editingId):null;
   if(r&&!mayEdit(r))return '<div class="panel">Bu randevuyu düzenleme yetkiniz bulunmuyor. <button type="button" class="btn" id="apptCancel">Geri dön</button></div>';
-  const d=r||blank();
+  const draft=!r&&s.contactDraft?.user===state.user?.id?s.contactDraft:null;
+  const d=r||{...blank(),...(draft?{full_name:draft.full_name,phone:draft.phone}:{})};
   const linkedTask=r?taskFor(r.id):null;
   const nextNumber='Otomatik (Ortak Takip ID)';
   const staffOptions=state.members.filter(m=>m.is_active).map(m=>{const p=state.profiles.find(p=>p.id===m.user_id);return '<option value="'+esc(m.user_id)+'"'+(d.staff_user_id===m.user_id?' selected':'')+'>'+esc(p?.full_name||m.user_id.slice(0,8))+'</option>'}).join('');
   const resultButtons=statuses.map(a=>'<label class="appt-result-option" style="--appt-color:'+a[3]+'"><input type="radio" name="outcome" value="'+a[0]+'"'+(d.outcome===a[0]?' checked':'')+'><span class="appt-result-glyph" aria-hidden="true">'+a[2]+'</span><span class="appt-result-name">'+esc(a[1])+'</span></label>').join('');
-  return '<section class="appt-form"><div class="appt-form-head"><h2>'+(r?'Randevu Düzenle':'Yeni Randevu')+'</h2><button type="button" class="btn" id="apptCancel">← İcmale Dön</button></div><p class="muted small">* işaretli alanlar zorunludur. Belgeler için dosya yüklemek yerine kurumca yetkilendirilmiş bağlantı girin.</p>'+
+  return '<section class="appt-form"><div class="appt-form-head"><h2>'+(r?'Randevu Düzenle':'Yeni Randevu')+'</h2><button type="button" class="btn" id="apptCancel">'+(draft?"← Kişi Ara":"← İcmale Dön")+'</button></div>'+(draft?'<p role="status" class="muted small">Kişi kartından bir taslak açıldı. Randevu henüz kaydedilmedi.'+(draft.phone?' Telefonu ve tarihi kontrol edin.':' Telefonu siz girin.')+'</p>':"")+'<p class="muted small">* işaretli alanlar zorunludur. Belgeler için dosya yüklemek yerine kurumca yetkilendirilmiş bağlantı girin.</p>'+
   '<div class="appt-form-actions">'+(r?phoneButtons(r):'')+(r&&mayArchive()?'<button type="button" class="btn" id="apptDeleteForm">'+(r.deleted_at?'Geri Al':'Randevuyu Sil')+'</button>':'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
   '<div class="appt-wide appt-new-id"><span>Kayıt ID</span><strong>'+esc(r?.source_record_id?'#'+r.source_record_id:nextNumber)+'</strong><small>'+(r?'Değiştirilemez':'Kaydederken veritabanı tarafından otomatik ve güvenli oluşturulur.')+'</small></div>'+
   inp('Veli / Öğrenci Adı Soyadı','full_name','text',d.full_name,true)+inp('Telefon','phone','tel',d.phone,true)+(!r?'<section class="appt-wide" id="apptRelationshipCheck" aria-label="Kurum kaydı kontrolü" style="border:1px solid #c9e0e7;border-radius:10px;background:#f1f8fa;padding:10px 12px"><p class="muted small" style="margin:0" data-appt-relationship-state role="status">Telefon tamamlanınca mevcut kayıtlar otomatik kontrol edilir.</p><button type="button" class="btn" style="margin-top:8px" data-appt-relationship-open aria-expanded="false" aria-controls="apptRelationshipDetails" hidden>İlişki kartını aç</button><div id="apptRelationshipDetails" data-appt-relationship-body hidden style="margin-top:10px"></div></section>':'')+
@@ -329,7 +338,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    const result=old?await sb.from('appointments').update(payload).eq('workspace_id',WS).eq('id',old.id).eq('updated_at',old.updated_at).select('id,source_record_id').single():
     await sb.from('appointments').insert({...payload,workspace_id:WS,created_by:state.user.id}).select('id,source_record_id').single();
    if(result.error||!result.data)throw Error(old?'Randevu başka yerde değiştirildi. Kayıt üzerine yazılmadı; ekranı yenileyip tekrar düzenleyin.':(result.error?.message||'Randevu kaydedilemedi.'));
-   s.form=false;s.editingId=null;await load(true);toast(old?'Randevu güncellendi.':'#'+result.data.source_record_id+' numaralı randevu eklendi.');
+   s.form=false;s.editingId=null;s.contactDraft=null;await load(true);toast(old?'Randevu güncellendi.':'#'+result.data.source_record_id+' numaralı randevu eklendi.');
   }catch(e){error(e)}finally{if(btn)btn.disabled=false}
  }
  async function archive(id,restore){
@@ -361,7 +370,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   followup.bindLaunch();
   if(s.tab==='relation'&&!s.form)relation.bind();
   if(s.form){
-   for(const id of ['apptCancel','apptCancelBottom'])document.getElementById(id)?.addEventListener('click',()=>{s.form=false;s.editingId=null;render()});
+   for(const id of ['apptCancel','apptCancelBottom'])document.getElementById(id)?.addEventListener('click',()=>{s.form=false;s.editingId=null;s.contactDraft=null;render()});
    document.getElementById('apptDeleteForm')?.addEventListener('click',()=>{const row=s.rows.find(x=>x.id===s.editingId);if(row)void archive(row.id,Boolean(row.deleted_at))});
    const form=document.getElementById('apptForm');
    form?.addEventListener('submit',e=>{e.preventDefault();void save(e.currentTarget)});
@@ -376,7 +385,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    if(!text)return;
    try{await navigator.clipboard.writeText(text);toast('Mesaj taslağı kopyalandı; gönderilmedi.')}catch(e){toast('Kopyalama başarısız. Metni seçip kopyalayabilirsiniz.')}
   });
-  document.getElementById('apptNew')?.addEventListener('click',()=>{formRelation.reset();s.form=true;s.editingId=null;render()});
+  document.getElementById('apptNew')?.addEventListener('click',()=>{formRelation.reset();s.contactDraft=null;s.form=true;s.editingId=null;render()});
   document.getElementById('apptSearchSources')?.addEventListener('click',()=>{
     const term=document.getElementById('apptSearch')?.value||"";
     relation.startSearch(term);
@@ -410,6 +419,6 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    for(const [id,delta] of [['apptPrev',-1],['apptNext',1]])document.getElementById(id)?.addEventListener('click',()=>{s.calendarDate=monthAdd(s.calendarDate,s.calendarMode,delta);s.selectedDay=s.calendarDate;render()});
   }
  }
- function reset(){relation.reset();formRelation.reset();importer.reset();followup.reset();state.appointmentsModule={...S(),rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,form:false,editingId:null};}
+ function reset(){relation.reset();formRelation.reset();importer.reset();followup.reset();state.appointmentsModule={...S(),rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,form:false,editingId:null,contactDraft:null};}
  return {view,bind,load,reset,report};
 }

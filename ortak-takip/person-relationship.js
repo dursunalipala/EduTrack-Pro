@@ -62,16 +62,22 @@ export function contactEmail(value){
  const [local,domain]=raw.split("@");
  return "mailto:"+encodeURIComponent(local)+"@"+domain;
 }
-export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment,onOpenSource,onPrepareFollowup,embedded=false,isCurrent=()=>state.view==="appointments"&&state.appointmentsModule?.tab==="relation"}){
+export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment,onOpenSource,onPrepareFollowup,onStartAppointment,embedded=false,isCurrent=()=>state.view==="appointments"&&state.appointmentsModule?.tab==="relation"}){
  const panelId=embedded?"appointmentRelationshipPanel":"relationshipPanel";
- let account=null,query="",groups=[],selected=-1,status="",ai="",aiStatus="",loading=false,aiLoading=false,rev=0,aiRev=0,excess=false,detailRev=0,details=[],detailState="",sourceFilter="all",pendingSearch=false;
- function reset(){account=state.user?.id||null;query="";groups=[];selected=-1;status=ai=aiStatus="";loading=aiLoading=excess=false;sourceFilter="all";pendingSearch=false;rev++;aiRev++;clearDetails()}
+ let account=null,query="",groups=[],selected=-1,status="",ai="",aiStatus="",loading=false,aiLoading=false,rev=0,aiRev=0,excess=false,detailRev=0,details=[],detailState="",sourceFilter="all",pendingSearch=false,gradeFilter="",currentOnly=false,filtersOpen=false;
+ function reset(){account=state.user?.id||null;query="";groups=[];selected=-1;status=ai=aiStatus="";loading=aiLoading=excess=false;sourceFilter="all";pendingSearch=false;gradeFilter="";currentOnly=false;filtersOpen=false;rev++;aiRev++;clearDetails()}
  function ready(){if(account!==state.user?.id)reset()}
+ function narrowControls(){
+  if(state.role!=="owner")return "";
+  const options=Array.from({length:12},(_,i)=>i+1).map(n=>'<option value="'+n+'"'+(gradeFilter===String(n)?' selected':'')+'>'+n+'. sınıf</option>').join("");
+  const badge=[currentOnly?"Güncel dönem":"",gradeFilter?gradeFilter+". sınıf":""].filter(Boolean).join(" · ");
+  return '<details data-rel-narrow '+(filtersOpen||badge?'open':'')+' style="width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:8px 12px"><summary style="cursor:pointer;font-weight:700">Daralt'+(badge?' · '+esc(badge):'')+'</summary><div class="actions" style="margin-top:8px;align-items:end"><label>Sınıf <select name="rel_grade"><option value="">Tümü</option>'+options+'</select></label><label style="display:inline-flex;align-items:center;gap:6px;min-height:40px"><input type="checkbox" name="rel_current" '+(currentOnly?'checked':'')+'>Yalnız güncel dönem</label><button class="btn" type="submit">Uygula</button></div></details>';
+ }
  function panel(){
   ready();
   if(embedded)return '<div id="'+panelId+'"><div data-rel-results></div></div>';
   return '<section class="panel" id="'+panelId+'"><h3>Kişi ve kurum ilişkisi</h3><p class="muted">Ad, soyad, telefon, e-posta veya mahalle adıyla arayın. Sadece adres için: adres: Battalgazi.</p>'+
-   '<form data-rel-form style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label style="flex:1 1 210px">Ad, soyad, telefon, e-posta veya adres<input name="query" type="search" maxlength="100" autocomplete="off" value="'+esc(query)+'" placeholder="Örn. Kaya, 05… veya adres: Battalgazi"></label><button type="submit" class="btn primary" '+(loading?"disabled":"")+'>Ara</button><button type="button" class="btn" data-rel-clear>Temizle</button></form><div data-rel-results></div></section>';
+   '<form data-rel-form style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label style="flex:1 1 210px">Ad, soyad, telefon, e-posta veya adres<input name="query" type="search" maxlength="100" autocomplete="off" value="'+esc(query)+'" placeholder="Örn. Kaya, 05… veya adres: Battalgazi"></label><button type="submit" class="btn primary" '+(loading?"disabled":"")+'>Ara</button><button type="button" class="btn" data-rel-clear>Temizle</button>'+narrowControls()+'</form><div data-rel-results></div></section>';
  }
  function clearDetails(){detailRev++;details=[];detailState=""}
  function cardDetails(rows){
@@ -135,6 +141,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"&&state.role!=="owner"&&typeof onOpenAppointment==="function"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+cardDetails(rows)+
    (external?'<p class="muted small">Bu özel liste yapay zekâ özetine dahil edilmez.</p>':'<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>')+
    '<div class="actions">'+(external?'':'<button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button>')+'<button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
+   (!embedded&&state.role==="owner"&&typeof onStartAppointment==="function"?'<div class="actions" style="margin-top:10px"><button type="button" class="btn primary" data-rel-new-draft '+(detailState==="Kayıt ayrıntıları yükleniyor…"?'disabled':"")+'>Bu kişiyle randevu oluştur</button></div>':"")+
    (state.role==="owner"&&typeof onPrepareFollowup==="function"?'<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-rel-followup>Takip görevi hazırla</button></div>':"")+
    (aiStatus?'<p role="status">'+esc(aiStatus)+'</p>':'')+(ai?'<h4>Yapay zekâ özeti</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(ai)+'</p>':'')+'</article>';
   return x;
@@ -143,6 +150,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   if(!status&&!groups.length)return "";
   let x='<p role="status">'+esc(status)+'</p>';
   if(excess)x+='<p class="muted">İlk 60 kayıt gösteriliyor. Adresin bir bölümünü daha ekleyerek ya da tam ad veya telefon yazarak aramayı daraltın.</p>';
+  if(!embedded&&(gradeFilter||currentOnly))x+='<p class="muted small">Daraltıldı: '+esc([gradeFilter?gradeFilter+". sınıf":"",currentOnly?"Güncel dönem":""].filter(Boolean).join(" · "))+'</p>';
   if(!groups.length)return x;
   if(groups.length>1)x+='<p class="muted small">Eşleşmeye dokununca kartı hemen altında açılır.</p>';
   const buckets=new Map();
@@ -157,7 +165,8 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   x+='<div style="display:grid;gap:8px">'+items.map(({rows,i})=>{
    const r=rows[0],types=[...new Set(rows.map(y=>familyRole[statusCode(y)]||sourceLabel[y.source]))],schools=[...new Set(rows.map(y=>y.school).filter(Boolean))];
    const hint=state.role==="owner"?"":r.phone_hint?" · Telefon sonu "+r.phone_hint:"";
-   const labels=[rows.some(addressMatch)?"Adres alanında eşleşti":"",types.join(" · ")+hint,schools.join(", "),isCurrentList(rows)?"Güncel dönem listesi":"",hasFamily(rows)?"Aile bilgisi var":"",rows.length>1?rows.length+" kayıt":""].filter(Boolean);
+   const specific=[...new Set(rows.filter(y=>!addressMatch(y)&&familyRole[statusCode(y)]).map(y=>familyRole[statusCode(y)]+(statusCode(y)==="payer"?" alanı":" adı")+" eşleşti"))];
+   const labels=[rows.some(addressMatch)?"Adres alanında eşleşti":"",specific.join(" · "),types.join(" · ")+hint,schools.join(", "),isCurrentList(rows)?"Güncel dönem listesi":"",hasFamily(rows)?"Aile bilgisi var":"",rows.length>1?rows.length+" kayıt":""].filter(Boolean);
    const open=selected===i;
    return '<div data-rel-row="'+i+'" style="min-width:0"><button type="button" class="btn" style="display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-expanded="'+open+'" aria-pressed="'+open+'"'+(open?' aria-controls="'+panelId+'-card"':'')+'><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(labels.join(" · "))+'</span></button>'+(open?cardMarkup(rows):'')+'</div>';
   }).join("")+'</div>';
@@ -176,9 +185,23 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   function clearResults(){status=ai=aiStatus="";groups=[];selected=-1;loading=aiLoading=excess=false;sourceFilter="all";rev++;aiRev++;clearDetails()}
   if(form){
   input.addEventListener("input",()=>{query=input.value;clearResults();draw()});
-  root.querySelector("[data-rel-clear]").onclick=()=>{query="";clearResults();draw();input.focus()};
+  const narrow=root.querySelector("[data-rel-narrow]");
+  if(narrow)narrow.ontoggle=()=>{filtersOpen=narrow.open};
+  root.querySelector("[data-rel-clear]").onclick=()=>{
+   query="";gradeFilter="";currentOnly=false;filtersOpen=false;
+   if(narrow)narrow.open=false;
+   if(form.elements.rel_grade)form.elements.rel_grade.value="";
+   if(form.elements.rel_current)form.elements.rel_current.checked=false;
+   clearResults();draw();input.focus()
+  };
   form.onsubmit=async ev=>{
    ev.preventDefault();query=input.value.trim();clearResults();
+   const nextGrade=state.role==="owner"?form.elements.rel_grade?.value||"":"";
+   gradeFilter=/^(?:[1-9]|1[0-2])$/.test(nextGrade)?nextGrade:"";
+   currentOnly=state.role==="owner"&&!!form.elements.rel_current?.checked;
+   const narrowed=Boolean(gradeFilter||currentOnly);
+   const summary=narrow?.querySelector("summary");
+   if(summary)summary.textContent="Daralt"+(narrowed?" · "+[currentOnly?"Güncel dönem":"",gradeFilter?gradeFilter+". sınıf":""].filter(Boolean).join(" · "):"");
    if(query.length<2||( /^[+()0-9 .-]+$/.test(query)&&query.replace(/[^0-9]/g,"").length<8)){
     status="En az 2 harf, tam telefon, e-posta veya adres girin.";draw();return;
    }
@@ -186,12 +209,12 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    loading=true;status="Kayıtlar aranıyor…";draw();
    try{
     await requireActiveSession();
-    const r=await sb.rpc("ortak_person_relationship_lookup",{p_workspace:WS,p_query:query});
+    const r=await sb.rpc(narrowed?"ortak_person_relationship_lookup_narrowed":"ortak_person_relationship_lookup",narrowed?{p_workspace:WS,p_query:query,p_grade:gradeFilter?Number(gradeFilter):null,p_current:currentOnly}:{p_workspace:WS,p_query:query});
     if(run!==rev||owner!==state.user?.id||!current())return;
     if(r.error)throw r.error;
     const rows=Array.isArray(r.data)?r.data:[];excess=rows.length>60;
     groups=groupRelationshipMatches(rows.slice(0,60));
-    status=groups.length?groups.length+" eşleşme bulundu. İlişki kartı için bir kayıt seçin.":"Erişebildiğiniz kayıtlarda eşleşme bulunamadı.";
+    status=groups.length?groups.length+" eşleşme bulundu. İlişki kartı için bir kayıt seçin.":narrowed?"Seçilen dönem veya sınıfta eşleşme bulunamadı. Daha geniş sonuçlar için filtreyi kaldırın.":"Erişebildiğiniz kayıtlarda eşleşme bulunamadı.";
     if(groups.length===1){selected=0;void loadDetails(repaint)}
    }catch{if(run===rev&&owner===state.user?.id&&current())status="Arama yapılamadı. Bağlantınızı ve oturumunuzu kontrol edin."}
    finally{if(run===rev&&owner===state.user?.id){loading=false;repaint()}}
@@ -218,6 +241,19 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
     return;
    }
    const chosen=groups[selected];if(!chosen)return;
+   if(ev.target.closest("[data-rel-new-draft]")&&!embedded&&state.role==="owner"&&typeof onStartAppointment==="function"){
+    const name=String(chosen[0]?.full_name||"").trim();
+    if(name.length<2)return;
+    const usable=[];
+    for(const {data} of details){
+     if(data?.phone)usable.push(data.phone);
+     const declared=data?.details?.phones?.phone;
+     if(Array.isArray(declared))usable.push(...declared);
+    }
+    const unique=[...new Set(usable.map(contactNumber).filter(Boolean))];
+    onStartAppointment({name,phone:unique.length===1?"+"+unique[0]:""});
+    return;
+   }
    if(ev.target.closest("[data-rel-followup]")&&state.role==="owner"){onPrepareFollowup?.();return}
    const sourceBtn=ev.target.closest("[data-rel-source]");
    if(sourceBtn){const x=details.find(y=>y.index===Number(sourceBtn.dataset.relSource));if(x?.data)await onOpenSource?.(x.r,x.data);return}
