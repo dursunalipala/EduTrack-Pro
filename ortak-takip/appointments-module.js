@@ -4,7 +4,7 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship} from './person-relationship.js?v=20261215-1';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-2';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render}){
  const statuses=[
@@ -33,6 +33,8 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   if(!row||!mayEdit(row)){toast('Randevu ayrıntısı bu hesapla açılamıyor; kaynak kartı kullanılabilir.');return;}
   S().editingId=row.id;S().form=true;render();
  }});
+ const formRelationActive=()=>state.view==='appointments'&&S().form&&!S().editingId;
+ const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive});
  const importer=createAppointmentImporter({sb,WS,state,esc,toast,error,requireActiveSession,render,reload:()=>load(true),getRows:()=>S().rows,today});
  const followup=createAppointmentFollowup({sb,WS,state,esc,toast,error,requireActiveSession,render,getRow:id=>S().rows.find(r=>r.id===id),getPhone:phoneDigits,reload:()=>load(true)});
  const mayEdit=r=>['owner','manager'].includes(state.role)||state.role==='member'&&(r.created_by===state.user?.id||r.staff_user_id===state.user?.id);
@@ -94,7 +96,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
  function toolbar(){
   const s=S(),branches=[...new Set(s.rows.map(r=>r.branch).filter(Boolean))].sort();
   const count=[s.result!=='all',s.school!=='all',s.branch!=='all',Boolean(s.archive)].filter(Boolean).length;
-  return '<div class="appt-toolbar"><div class="appt-actions-row"><button type="button" class="btn primary" id="apptNew">＋ Yeni Randevu</button><div class="appt-utility-row">'+
+  return '<div class="appt-toolbar"><div class="appt-actions-row"><div class="appt-utility-row">'+
    (mayArchive()?'<button type="button" class="btn" id="apptImport">↑ İçe Aktar</button>':'')+
    '<button type="button" class="btn" id="apptExport">↓ CSV / Excel</button><button type="button" class="btn" id="apptPrint">⎙ Yazdır</button><button type="button" class="btn" id="apptReload">↻ Yenile</button></div></div>'+
    '<div class="appt-search-row"><span class="appt-search-icon" aria-hidden="true">⌕</span>'+
@@ -229,7 +231,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   return '<section class="appt-form"><div class="appt-form-head"><h2>'+(r?'Randevu Düzenle':'Yeni Randevu')+'</h2><button type="button" class="btn" id="apptCancel">← İcmale Dön</button></div><p class="muted small">* işaretli alanlar zorunludur. Belgeler için dosya yüklemek yerine kurumca yetkilendirilmiş bağlantı girin.</p>'+
   '<div class="appt-form-actions">'+(r?phoneButtons(r):'')+(r&&mayArchive()?'<button type="button" class="btn" id="apptDeleteForm">'+(r.deleted_at?'Geri Al':'Randevuyu Sil')+'</button>':'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
   '<div class="appt-wide appt-new-id"><span>Kayıt ID</span><strong>'+esc(r?.source_record_id?'#'+r.source_record_id:nextNumber)+'</strong><small>'+(r?'Değiştirilemez':'Kaydederken veritabanı tarafından otomatik ve güvenli oluşturulur.')+'</small></div>'+
-  inp('Veli / Öğrenci Adı Soyadı','full_name','text',d.full_name,true)+inp('Telefon','phone','tel',d.phone,true)+
+  inp('Veli / Öğrenci Adı Soyadı','full_name','text',d.full_name,true)+inp('Telefon','phone','tel',d.phone,true)+(!r?'<aside class="appt-wide" id="apptRelationshipCheck" aria-label="Kurum kaydı kontrolü" style="border:1px solid #c9e0e7;border-radius:10px;background:#f1f8fa;padding:10px 12px"><p class="muted small" style="margin:0" data-appt-relationship-state role="status">Telefon tamamlanınca mevcut kayıtlar otomatik kontrol edilir.</p><button type="button" class="btn" style="margin-top:8px" data-appt-relationship-open aria-expanded="false" aria-controls="apptRelationshipDetails" hidden>İlişki kartını aç</button><div id="apptRelationshipDetails" data-appt-relationship-body hidden style="margin-top:10px"></div></aside>':'')+
   '<label>Kurum<select name="school_unit">'+[['aksam','Akşam Lisesi'],['ilkokul','İlkokul'],['anasinifi','Anaokulu'],['ortak','Ortak']].map(v=>'<option value="'+v[0]+'"'+(v[0]===(d.school_unit||'aksam')?' selected':'')+'>'+v[1]+'</option>').join('')+'</select></label>'+inp('Eğitim Durumu','education_status','text',d.education_status)+inp('Yaş','age','number',d.age)+
   inp('Sınıf','grade','number',d.grade)+inp('AÖL Kredisi','aol_credit','number',d.aol_credit)+
   inp('Görüşülen Rakam (₺)','quoted_amount','number',d.quoted_amount)+inp('İl','province','text',d.province)+
@@ -280,7 +282,8 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const lastSync=s.rows.reduce((m,r)=>r.last_synced_at&&r.last_synced_at>m?r.last_synced_at:m,'');
   const syncLabel=lastSync?'Son AppSheet veri aktarımı: '+new Date(lastSync).toLocaleString('tr-TR'):'AppSheet otomatik aktarımı: ilk gerçek veri gönderimi bekleniyor';
   return '<div class="appt-root">'+(s.form?editForm():'<div class="appt-intro"><div><h2>Elit Randevu Merkezi</h2><p>AppSheet kayıtları → Ortak Takip · tek yönlü geçiş dönemi</p><p class="muted small">'+esc(syncLabel)+'</p></div><span class="appt-live">● Canlı Supabase</span></div>'+
-   (s.tab==='relation'?'':stats()+assistantPanel()+toolbar())+'<div class="appt-tabs"><button class="'+(s.tab==='icmal'?'active':'')+'" data-appt-tab="icmal" aria-label="Randevu İcmali"><span class="appt-tab-full">▤ Randevu İcmali</span><span class="appt-tab-short">▤ İcmal</span></button><button class="'+(s.tab==='takvim'?'active':'')+'" data-appt-tab="takvim" aria-label="Takvim"><span class="appt-tab-full">▦ Takvim</span><span class="appt-tab-short">▦ Takvim</span></button><button class="'+(s.tab==='gecmis'?'active':'')+'" data-appt-tab="gecmis" aria-label="Geçmiş Randevular"><span class="appt-tab-full">◷ Geçmiş Randevular</span><span class="appt-tab-short">◷ Geçmiş</span></button><button class="'+(s.tab==='analiz'?'active':'')+'" data-appt-tab="analiz" aria-label="Kayıt Analizi"><span class="appt-tab-full">▥ Kayıt Analizi</span><span class="appt-tab-short">▥ Analiz</span></button><button class="'+(s.tab==='takip'?'active':'')+'" data-appt-tab="takip" aria-label="Takip Görevleri"><span class="appt-tab-full">☎ Takip Görevleri</span><span class="appt-tab-short">☎ Takip</span></button><button class="'+(s.tab==='relation'?'active':'')+'" data-appt-tab="relation" aria-label="Kişi Ara"><span class="appt-tab-full">⌕ Kişi Ara</span><span class="appt-tab-short">⌕ Kişi Ara</span></button></div>'+
+   '<div aria-label="Randevu hızlı işlemleri" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0"><button type="button" id="apptNew" class="btn primary" style="min-height:44px;white-space:normal">＋ Yeni Randevu</button><button type="button" id="apptPersonTop" class="btn" style="min-height:44px;white-space:normal" aria-pressed="'+(s.tab==='relation')+'">⌕ Kişi Ara</button></div>'+
+   (s.tab==='relation'?'':stats()+assistantPanel()+toolbar())+'<div class="appt-tabs"><button class="'+(s.tab==='icmal'?'active':'')+'" data-appt-tab="icmal" aria-label="Randevu İcmali"><span class="appt-tab-full">▤ Randevu İcmali</span><span class="appt-tab-short">▤ İcmal</span></button><button class="'+(s.tab==='takvim'?'active':'')+'" data-appt-tab="takvim" aria-label="Takvim"><span class="appt-tab-full">▦ Takvim</span><span class="appt-tab-short">▦ Takvim</span></button><button class="'+(s.tab==='gecmis'?'active':'')+'" data-appt-tab="gecmis" aria-label="Geçmiş Randevular"><span class="appt-tab-full">◷ Geçmiş Randevular</span><span class="appt-tab-short">◷ Geçmiş</span></button><button class="'+(s.tab==='analiz'?'active':'')+'" data-appt-tab="analiz" aria-label="Kayıt Analizi"><span class="appt-tab-full">▥ Kayıt Analizi</span><span class="appt-tab-short">▥ Analiz</span></button><button class="'+(s.tab==='takip'?'active':'')+'" data-appt-tab="takip" aria-label="Takip Görevleri"><span class="appt-tab-full">☎ Takip Görevleri</span><span class="appt-tab-short">☎ Takip</span></button></div>'+
    (s.tab==='relation'?relation.panel():s.tab==='takvim'?calendar():s.tab==='analiz'?analysis():s.tab==='takip'?taskQueue():sheet()))+'</div>'+followup.view();
  }
  async function quickStatus(el){
@@ -350,7 +353,9 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   if(s.form){
    for(const id of ['apptCancel','apptCancelBottom'])document.getElementById(id)?.addEventListener('click',()=>{s.form=false;s.editingId=null;render()});
    document.getElementById('apptDeleteForm')?.addEventListener('click',()=>{const row=s.rows.find(x=>x.id===s.editingId);if(row)void archive(row.id,Boolean(row.deleted_at))});
-   document.getElementById('apptForm')?.addEventListener('submit',e=>{e.preventDefault();void save(e.currentTarget)});
+   const form=document.getElementById('apptForm');
+   form?.addEventListener('submit',e=>{e.preventDefault();void save(e.currentTarget)});
+   if(form&&!s.editingId)bindAppointmentRelationshipCheck({form,sb,WS,state,requireActiveSession,relation:formRelation,isCurrent:formRelationActive});
    return;
   }
   document.getElementById('apptAiToggle')?.addEventListener('click',()=>{s.aiExpanded=!s.aiExpanded;render()});
@@ -361,7 +366,8 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    if(!text)return;
    try{await navigator.clipboard.writeText(text);toast('Mesaj taslağı kopyalandı; gönderilmedi.')}catch(e){toast('Kopyalama başarısız. Metni seçip kopyalayabilirsiniz.')}
   });
-  document.getElementById('apptNew')?.addEventListener('click',()=>{s.form=true;s.editingId=null;render()});
+  document.getElementById('apptNew')?.addEventListener('click',()=>{formRelation.reset();s.form=true;s.editingId=null;render()});
+  document.getElementById('apptPersonTop')?.addEventListener('click',()=>{s.tab='relation';s.page=1;render();requestAnimationFrame(()=>document.querySelector('#relationshipPanel input[type=search]')?.focus())});
   document.getElementById('apptImport')?.addEventListener('click',()=>importer.show());
   document.querySelectorAll('[data-appt-quick]').forEach(el=>el.addEventListener('change',()=>void quickStatus(el)));
   document.getElementById('apptPagePrev')?.addEventListener('click',()=>{s.page=Math.max(1,s.page-1);render()});
@@ -388,6 +394,6 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    for(const [id,delta] of [['apptPrev',-1],['apptNext',1]])document.getElementById(id)?.addEventListener('click',()=>{s.calendarDate=monthAdd(s.calendarDate,s.calendarMode,delta);s.selectedDay=s.calendarDate;render()});
   }
  }
- function reset(){relation.reset();importer.reset();followup.reset();state.appointmentsModule={...S(),rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,form:false,editingId:null};}
+ function reset(){relation.reset();formRelation.reset();importer.reset();followup.reset();state.appointmentsModule={...S(),rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,form:false,editingId:null};}
  return {view,bind,load,reset,report};
 }
