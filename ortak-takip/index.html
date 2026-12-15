@@ -856,7 +856,7 @@ body *{visibility:hidden!important}
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.105.0";
 import {createInspectionModule} from "./inspection-module.js?v=20261119-docai1";
 import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1";
-import {createAppointmentModule} from "./appointments-module.js?v=20261215-narrow-draft";
+import {createAppointmentModule} from "./appointments-module.js?v=20261215-person-notice";
 import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
@@ -1406,14 +1406,38 @@ async function openInboxTask(id){
  }
  if(n.kind==="admin_message"||n.kind==="staff_encouragement"){
   if(n.payload?.popup===true){activePopupNotificationId=id}else{activePopupNotificationId=null;await markNotificationRead(id)}
+  if(!current())return;
   const detail=$("#notifyMessageDetail");
   detail.classList.remove("popup-fullscreen");
   $("#notifyMessageTitle").textContent=n.title||(n.kind==="staff_encouragement"?"Teşvik Mesajı":"Admin mesajı");
   $("#notifyMessageBody").textContent=String(n.payload?.body||"");
-  const oldImage=$("#notifyPopupImage");if(oldImage)oldImage.remove();
+  $("#notifyPopupImageLink")?.remove();$("#notifyPopupImage")?.remove();$("#notifyPersonSearchLink")?.remove();
+  const targetPersonSearch=n.kind==="admin_message"&&n.payload?.target_view==="person_search";
+  const makePersonLink=(linkId)=>{
+   const link=document.createElement("a");link.id=linkId;link.href=PANEL_URL+"?view=kisi-ara";
+   link.setAttribute("aria-label","Kişi Ara ekranını aç");
+   link.addEventListener("click",ev=>{
+    if(ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+    ev.preventDefault();
+    if(!current())return;
+    activePopupNotificationId=null;
+    void markNotificationRead(id);
+    setInboxOpen(false);
+    appointments.openPersonSearch();
+   });
+   return link;
+  };
   if(n.payload?.image_path){
    const {data:imgData,error:imgError}=await sb.storage.from("popup-announcements").createSignedUrl(n.payload.image_path,120);
-   if(!imgError&&imgData?.signedUrl){const img=document.createElement("img");img.id="notifyPopupImage";img.alt="Duyuru fotoğrafı";img.style.cssText="max-width:100%;max-height:55vh;object-fit:contain;border-radius:12px;display:block;margin:12px auto";img.src=imgData.signedUrl;$("#notifyMessageBody").before(img)}
+   if(!current())return;
+   if(!imgError&&imgData?.signedUrl){
+    const img=document.createElement("img");img.id="notifyPopupImage";img.alt=targetPersonSearch?"Kişi Ara duyurusu":"Duyuru fotoğrafı";img.style.cssText="max-width:100%;max-height:55vh;object-fit:contain;border-radius:12px;display:block;margin:12px auto";img.src=imgData.signedUrl;
+    if(targetPersonSearch){const link=makePersonLink("notifyPopupImageLink");link.style.display="block";link.append(img);$("#notifyMessageBody").before(link);}
+    else $("#notifyMessageBody").before(img);
+   }
+  }
+  if(targetPersonSearch){
+   const link=makePersonLink("notifyPersonSearchLink");link.className="btn primary";link.textContent="Kişi Ara’yı aç →";link.style.display="inline-block";$("#notifyMessageBody").after(link);
   }
   $("#notifyMessageSender").textContent=(n.kind==="staff_encouragement"?"Teşvik ve destek bildirimi":"Admin tarafından gönderildi")+" · "+notificationDate(n.created_at);
   detail.hidden=false;
@@ -2148,7 +2172,7 @@ if(!document.hidden){
  backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);
  recordSecurityActivity(true);
 }
-setupAccountMenu();openTaskFromSharedLink();startInAppNotifications();void checkPushAccountOwner()}
+setupAccountMenu();if(new URLSearchParams(window.location.search).get("view")==="kisi-ara"){appointments.openPersonSearch();}else{openTaskFromSharedLink();}startInAppNotifications();void checkPushAccountOwner()}
 async function refresh(){try{state.preschoolManager=false;if(state.role==="manager"){const r=await sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS});state.preschoolManager=!r.error&&r.data?.view===true}await fetchAll();render()}catch(e){error(e)}}
 const streamName=id=>state.streams.find(s=>s.id===id)?.name||"Genel",memberName=id=>state.profiles.find(p=>p.id===id)?.full_name||state.members.find(m=>m.user_id===id)?.user_id.slice(0,8)||"Atanmadı";
 
@@ -3241,6 +3265,7 @@ function adminMessageComposer(){
   '<form id="adminMessageForm" class="admin-compose-form">'+
   '<label>Mesaj başlığı <input type="text" name="title" minlength="2" maxlength="120" required placeholder="Örn. Haftalık Yönetim Toplantısı"></label>'+
   '<label>Mesaj metni <textarea name="body" minlength="2" maxlength="1500" required placeholder="Mesajınızı buraya yazın..."></textarea></label>'+
+  '<label>Tıklanınca açılacak ekran <select name="notice_target"><option value="">Yönlendirme yok</option><option value="person_search">Kişi Ara</option></select></label>'+
   '<div class="admin-compose-recipient-tools"><label><input type="checkbox" id="adminMessageAll" checked> Tümünü seç</label>'+
   '<span id="adminMessageCount" class="small muted">'+people.length+' kişi seçili</span></div>'+
   '<div class="admin-compose-recipients">'+recipients+'</div>'+
@@ -3268,6 +3293,7 @@ async function sendAdminMessage(form){
   const batchId=crypto.randomUUID();
   const delivery=$("#popupDraftDelivery")?.value||"notification";
   const payload={body,sender_id:state.user.id,batch_id:batchId,delivery_type:delivery};
+  if(fd.get("notice_target")==="person_search")payload.target_view="person_search";
   if(delivery==="popup"||delivery==="both")payload.popup=true;
   const popupFile=$("#popupDraftImage")?.files?.[0];
   if(popupFile){

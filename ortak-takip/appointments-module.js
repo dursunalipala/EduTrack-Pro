@@ -420,5 +420,11 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   }
  }
  function reset(){relation.reset();formRelation.reset();importer.reset();followup.reset();state.appointmentsModule={...S(),rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,form:false,editingId:null,contactDraft:null};}
- return {view,bind,load,reset,report};
+ function openPersonSearch(){
+  if(!state.user?.id)return false;
+  if(S().ownerId!==state.user.id){reset();S().ownerId=state.user.id;}
+  const s=S();s.form=false;s.editingId=null;s.contactDraft=null;s.tab="relation";s.page=1;
+  state.view="appointments";render();return true;
+ }
+ return {view,bind,load,reset,report,openPersonSearch};
 }
