@@ -6,7 +6,7 @@ const statusLabel={
  student:{active:"Aktif kayıt",draft:"Ön kayıt / taslak",passive:"Pasif",withdrawn:"Ayrıldı",graduated:"Mezun",archived:"Arşiv"},
  guardian:{active:"Aktif öğrenciyle bağlantı",draft:"Ön kayıt / taslak bağlantısı",passive:"Pasif kayıt bağlantısı",withdrawn:"Geçmiş bağlantı",graduated:"Mezun kaydı bağlantısı",archived:"Arşiv bağlantısı"},
  candidate:{new:"Yeni başvuru",call:"Arama",interview:"Görüşme",offer:"Teklif",hired:"İşe alındı",rejected:"Olumsuz",waiting:"Bekliyor"},
- external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",historical:"Geçmiş liste, güncel kayıt doğrulanmadı"},
+ external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı"},
  staff:{active:"Aktif görev",historical:"Geçmiş / planlanan görev"}
 };
 const labelStatus=r=>statusLabel[r.source]?.[r.record_status]||"";
@@ -91,7 +91,8 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    if(data.phone)phones.push(["Telefon",data.phone]);
    const links=(xs,format)=>Array.isArray(xs)?xs.map(x=>'<section style="padding:8px 0;border-bottom:1px solid #e2e8f0">'+pairs(format(x))+'</section>').join(""):"";
    const ownerSource=/^[A-Za-z0-9_-]{20,100}$/.test(data.file_id||"")?data.file_id:null;
-   const goto=ownerSource?'<a class="btn" target="_blank" rel="noopener noreferrer" href="https://docs.google.com/spreadsheets/d/'+ownerSource+'/edit">Kaynak dosyayı aç ↗</a>':(openLabel[r.source]&&typeof onOpenSource==="function"?'<button type="button" class="btn" data-rel-source="'+index+'">'+openLabel[r.source]+'</button>':"");
+   const fileHref=ownerSource?(data.list_code==="rehber"?"https://drive.google.com/file/d/"+ownerSource+"/view":"https://docs.google.com/spreadsheets/d/"+ownerSource+"/edit"):"";
+   const goto=ownerSource?'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+fileHref+'">Kaynak dosyayı aç ↗</a>':(openLabel[r.source]&&typeof onOpenSource==="function"?'<button type="button" class="btn" data-rel-source="'+index+'">'+openLabel[r.source]+'</button>':"");
    return '<section style="margin:12px 0;padding:12px;border:1px solid #cbd5e1;border-radius:10px"><h4 style="margin:0">'+esc(sourceLabel[r.source])+'</h4>'+
     phones.map(phoneActions).join("")+mailActions("E-posta",data.email)+pairs([["Eğitim durumu",data.education_status],["İl",data.province],["İlçe",data.district],["İlk temas",dateTR(data.contact_date)],["Sorumlu",data.staff_name],["Sınıf",data.grade],["Şube",data.branch],["Pozisyon",data.position],["Randevu",dateTR(data.appointment_date)],["Saat",data.appointment_time?.slice(0,5)]])+
     links(data.registrations,x=>[["Kurum",x.school],["Eğitim yılı",x.school_year],["Sınıf",x.grade],["Şube",x.section],["Grup",x.group_name],["Okul no",x.student_number],["Durum",labelStatus({source:"student",record_status:x.status})],["Kayıt tarihi",dateTR(x.registration_date)]])+
