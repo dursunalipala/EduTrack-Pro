@@ -859,7 +859,7 @@ import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1"
 import {createAppointmentModule} from "./appointments-module.js?v=20261203-sil";
 import {createHrModule} from "./hr-module.js?v=20261215-inbox";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
-import {createPreschoolModule} from "./preschool-module.js?v=20261215-manager-inbox";
+import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
 import {createEducationModule} from "./education-module.js?v=20261207-5";
 import {createMeetingModule} from "./meeting-module.js?v=20261120-central2";
 import {readMebCalendar} from "./meb-calendar-reader.js";
@@ -4244,7 +4244,7 @@ function openEditor(member){
  '<div class="team-access-fields" style="margin:14px 0"><label>Personel rolü<select name="job_role">'+(role==="admin"?'<option value="admin">Admin</option>':roles.map(([k,v])=>'<option value="'+k+'"'+(k===role?" selected":"")+'>'+v+'</option>').join(""))+'</select></label></div>'+
  '<div class="tablewrap"><table class="team-access-permissions"><thead><tr><th>Modül</th>'+actions.map(x=>'<th>'+x[1]+'</th>').join("")+'</tr></thead><tbody>'+
  modules.map(([key,label])=>'<tr><td>'+label+'</td>'+actions.map(([a])=>'<td><input type="checkbox" data-module="'+key+'" data-action="'+a+'" '+(perms[key]?.[a]?"checked":"")+' '+(role==="admin"?"disabled":"")+'></td>').join("")+'</tr>').join("")+'</tbody></table></div>'+
- '<p class="small muted">Not: Yeni yetkiler kaydedilir. Tüm modüllerde sunucu tarafı izin uygulaması tamamlanana kadar mevcut temel rol kuralları geçerlidir.</p>'+
+ '<p class="small muted">Anaokulu’na aktif yönetici olarak atananlar, Anaokulu Yönetim Merkezi’nin işlemlerine otomatik erişir. Diğer kurumlar bu atamadan etkilenmez.</p><p class="small muted">Not: Yeni yetkiler kaydedilir. Tüm modüllerde sunucu tarafı izin uygulaması tamamlanana kadar mevcut temel rol kuralları geçerlidir.</p>'+
  '<div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-close>Vazgeç</button><button type="submit" class="btn primary">Kaydet</button></div></form>';
  document.body.append(overlay);
  overlay.querySelectorAll("[data-close]").forEach(b=>b.onclick=close);
