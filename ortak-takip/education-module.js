@@ -1,8 +1,33 @@
-export function createEducationModule({sb,WS,state,esc,toast}){
+export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
  const e=x=>esc(String(x??""));let kind="students",seq=0,displayMode="list",pendingSource=null;
  const profileStatuses={active:"Aktif",draft:"Ön kayıt",passive:"Pasif",archived:"Arşivlendi"};
  const fields=[["first_name","Ad"],["last_name","Soyad"],["identity_no","T.C. kimlik no"],["phone","Telefon"],["email","E-posta"],["home_address","Ev adresi"],["work_address","İş adresi"]];
  const view=()=>'<section id="eduRoot"></section>';
+ const registrarOrgKey=uid=>"ortak-takip-registrar-org-v1:"+WS+":"+uid;
+ function saveRegistrarOrg(uid,id){try{if(id)localStorage.setItem(registrarOrgKey(uid),id);else localStorage.removeItem(registrarOrgKey(uid));}catch{}}
+ function savedRegistrarOrg(uid){try{return localStorage.getItem(registrarOrgKey(uid))||"";}catch{return "";}}
+ const registrarHome=()=>'<section class="panel" id="registrarHomeRoot"><h2>Kayıt ve Öğrenci İşleri</h2><p class="small muted">Öğrenci ve veli kayıtlarına ulaşmak için kurum seçin.</p><div class="actions" data-reg-schools></div><p role="status" data-reg-status>Kurumlar yükleniyor…</p></section>';
+ async function mountRegistrarHome(){
+  const box=document.querySelector("#registrarHomeRoot"),uid=state.user?.id;
+  if(!box||!uid||!state.educationRegistrar||state.role!=="manager")return;
+  const row=box.querySelector("[data-reg-schools]"),note=box.querySelector("[data-reg-status]");
+  const live=()=>box.isConnected&&state.user?.id===uid&&state.view==="overview";
+  row.replaceChildren();note.textContent="Kurumlar yükleniyor…";
+  try{
+   const r=await sb.rpc("edu_registrar_v1",{p_workspace:WS,p_action:"setup"});
+   if(!live())return;
+   if(r.error||!Array.isArray(r.data?.organizations))throw Error();
+   for(const org of r.data.organizations){
+    const button=document.createElement("button");button.type="button";button.className="btn primary";button.textContent=org.name;
+    button.onclick=()=>{if(!live())return;saveRegistrarOrg(uid,org.id);onOpenRegistrar?.();};
+    row.append(button);
+   }
+   note.textContent=r.data.organizations.length?"":"Bu hesapta erişime açık kurum bulunmuyor.";
+  }catch{
+   if(!live())return;note.textContent="Kurumlar yüklenemedi.";
+   const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="Yeniden dene";b.onclick=()=>void mountRegistrarHome();row.append(b);
+  }
+ }
  async function mountRegistrar(root){
   if(!state.educationRegistrar){root.textContent="Bu modül için yetkiniz bulunmuyor.";return;}
   const uid=state.user?.id;let rev=0,offset=0,setup;
@@ -69,10 +94,10 @@ export function createEducationModule({sb,WS,state,esc,toast}){
   try{setup=await rpc("setup");if(!live())return;
    org.innerHTML=choice(setup.organizations,o=>o.name,"Kurum seçiniz");year.innerHTML=choice(setup.years,y=>y.name,"Tüm yıllar");year.value="";
    const rerun=()=>{clear();offset=0;el("new").disabled=!org.value;void loadRows();};
-   org.onchange=rerun;year.onchange=rerun;el("search").onsubmit=ev=>{ev.preventDefault();rerun();};
+   org.onchange=()=>{saveRegistrarOrg(uid,org.value);rerun();};year.onchange=rerun;el("search").onsubmit=ev=>{ev.preventDefault();rerun();};
    el("new").onclick=()=>{if(org.value){++rev;editStudent(org.value,null);}};
    el("prev").onclick=()=>{offset=Math.max(0,offset-50);void loadRows();};el("next").onclick=()=>{offset+=50;void loadRows();};
-   org.value=setup.organizations[0]?.id||"";rerun();
+   const preferred=savedRegistrarOrg(uid);org.value=setup.organizations.some(o=>o.id===preferred)?preferred:"";rerun();
   }catch(err){if(live())note.textContent=errorMessage(err);}
  }
  async function mount(){
@@ -688,5 +713,5 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
  el.querySelector("[data-preview]").onclick=async()=>{reset();const rev=revision,f=file.files?.[0];if(!f||f.size>1000000){status.textContent="En fazla 1 MB CSV seçin.";return}try{const raw=(await f.text()).replace(/^\uFEFF/,"");let rows;for(const delimiter of [";",",","\t"]){const candidate=parse(raw,delimiter);if(candidate[0]?.length===cols.length){rows=candidate;break}}if(!rows)throw Error("CSV sütun ayracı veya başlıkları hatalı.");const head=rows.shift().map(x=>x.trim());if(!head||new Set(head).size!==cols.length||!cols.every(c=>head.includes(c))||!rows.length||rows.length>200)throw Error("Şablon başlıklarını ve 1–200 satır sınırını kontrol edin.");const seen=new Set(),valid=[],issues=[];for(let i=0;i<rows.length;i++){const r=rows[i];if(r.length!==cols.length){issues.push("Satır "+(i+2)+": sütun sayısı hatalı.");continue}const x=Object.fromEntries(cols.map(c=>[c,r[head.indexOf(c)].trim()||null]));if(!x.first_name||!x.last_name||!/^[0-9]{11}$/.test(x.identity_no||"")||seen.has(x.identity_no)||r.some(v=>v.length>500)){issues.push("Satır "+(i+2)+": ad, soyad, kimlik veya tekrar hatası.");continue}seen.add(x.identity_no);valid.push(x)}if(rev!==revision)return;if(issues.length){status.textContent=issues.length+" hatalı satır bulundu. Dosyayı düzeltip yeniden kontrol edin.";for(const issue of issues){const p=document.createElement("p");p.textContent=issue;list.append(p)}return}const {data,error}=await sb.from("edu_"+k).select("identity_no").eq("workspace_id",WS).in("identity_no",[...seen]);if(error)throw Error("Mükerrer kontrolü yapılamadı.");if(rev!==revision)return;const existing=new Set(data.map(x=>x.identity_no));pending=valid.filter(x=>!existing.has(x.identity_no));status.textContent=pending.length+" yeni profil; "+existing.size+" mevcut profil atlandı.";for(const x of valid.filter(x=>existing.has(x.identity_no))){const p=document.createElement("p");p.textContent="Mevcut — atlandı: "+x.first_name+" "+x.last_name+" · ******"+x.identity_no.slice(-5);list.append(p)}for(const x of pending){const p=document.createElement("p");p.textContent=x.first_name+" "+x.last_name+" · ******"+x.identity_no.slice(-5);list.append(p)}save.disabled=!pending.length}catch(err){if(rev===revision)status.textContent=err.message}}
  save.onclick=async()=>{if(state.role!=="owner"||!pending.length||!confirm(pending.length+" yeni profil eklensin mi?"))return;save.disabled=true;const rows=pending.map(x=>({...x,workspace_id:WS}));try{const {error}=await sb.from("edu_"+k).insert(rows);if(error)throw Error();reset();status.textContent=rows.length+" profil aktarıldı.";if(kind===k)await load(root,"")}catch{status.textContent="Aktarım başarısız; hiçbir satır eklenmedi. Yeniden kontrol edin.";reset()}}}
  const prepareSource=(source,id)=>{if(state.role!=="owner"||!state.user?.id||!["student","guardian"].includes(source)||!/^[-0-9a-f]{36}$/i.test(id))return false;pendingSource={user:state.user.id,kind:source==="student"?"students":"guardians",id};return true};
- return {view,mount,prepareSource};
+ return {view,mount,prepareSource,registrarHome,mountRegistrarHome};
 }
