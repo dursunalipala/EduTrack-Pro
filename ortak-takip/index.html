@@ -865,7 +865,7 @@ import {createAppointmentModule} from "./appointments-module.js?v=20261215-perso
 import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
-import {createEducationModule} from "./education-module.js?v=20261215-card-v2";
+import {createEducationModule} from "./education-module.js?v=20261215-registrar";
 import {createMeetingModule} from "./meeting-module.js?v=20261120-central2";
 import {readMebCalendar} from "./meb-calendar-reader.js";
 const URL="https://gnwliizxuryfnpqrynym.supabase.co",KEY="sb_publishable_nNQjagytmTUtlvUL6MYOmw_UQJANk3C";
@@ -2225,7 +2225,7 @@ if(!document.hidden){
  recordSecurityActivity(true);
 }
 setupAccountMenu();if(new URLSearchParams(window.location.search).get("view")==="kisi-ara"){appointments.openPersonSearch();}else{openTaskFromSharedLink();}startInAppNotifications();void checkPushAccountOwner()}
-async function refresh(){try{state.preschoolManager=false;if(state.role==="manager"){const r=await sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS});state.preschoolManager=!r.error&&r.data?.view===true}await fetchAll();render()}catch(e){error(e)}}
+async function refresh(){try{state.preschoolManager=false;state.educationRegistrar=false;if(state.role==="manager"){const uid=state.user?.id;const [r,edu]=await Promise.all([sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS}),sb.rpc("edu_registrar_v1",{p_workspace:WS,p_action:"capabilities"})]);if(!uid||state.user?.id!==uid)return;state.preschoolManager=!r.error&&r.data?.view===true;state.educationRegistrar=!edu.error&&edu.data?.view===true}await fetchAll();render()}catch(e){error(e)}}
 const streamName=id=>state.streams.find(s=>s.id===id)?.name||"Genel",memberName=id=>state.profiles.find(p=>p.id===id)?.full_name||state.members.find(m=>m.user_id===id)?.user_id.slice(0,8)||"Atanmadı";
 
 const memberWhatsAppPhone=id=>state.profiles.find(p=>p.id===id)?.whatsapp_phone||"";
@@ -2509,7 +2509,7 @@ function bindModuleAssistant(view){
 }
 function render(){
  const shell=$("#shell");
- if((["education","finance","media"].includes(state.view)||(state.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner")state.view="overview";
+ if((["finance","media"].includes(state.view)||(state.view==="education"&&!state.educationRegistrar)||(state.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner")state.view="overview";
  if(isStaff()&&!["overview","tasks","digital","appointments","profile","hr","meetings","preschoolTeacher"].includes(state.view))state.view="overview";
  shell.classList.toggle("simple-mode",isStaff());
  shell.classList.toggle("staff-mode",isStaff());
@@ -2518,8 +2518,8 @@ function render(){
  const menuNames={overview:"Bugün",tasks:"İşlerim",calendar:"Takvim",ai:"Asistan",digital:"Dijital",appointments:"Randevular",inspection:"Teftiş",documents:"Evraklar",reports:"Raporlar"};
  const fullNames={preschoolTeacher:"Anaokulu Öğretmen Paneli",media:"Medya ve Arşiv Merkezi",preschool:"Anaokulu Merkezi",finance:"Muhasebe Merkezi",education:"Öğrenci Kayıt Merkezi",overview:"Genel Bakış",appointments:"Randevu Merkezi",tasks:"Görev Takibi",catalog:"İş ve Görev Havuzu",calendar:"Takvim",goals:"Performans ve Hedefler",streams:"İş Grupları",reports:"Raporlama",notifications:"Bildirimler",digital:"Dijital Merkez",inspection:"Teftiş / Ön Denetim",documents:"Evrak Merkezi",ai:"Yapay Zekâ Asistanı",members:"Ortaklar ve Ekip",hr:"İnsan Kaynakları",meetings:"Toplantı Merkezi"};
  document.querySelectorAll("#nav button").forEach(b=>{
-   const simple=(isStaff()?["overview","tasks","digital","appointments","hr"]:["overview","tasks","calendar","appointments","digital","inspection","documents","ai","reports","hr","meetings","preschoolTeacher"]).includes(b.dataset.view);
-   b.dataset.simpleNav=simple?"1":"0";b.hidden=(isStaff()&&!simple)||((["education","finance","media"].includes(b.dataset.view)||(b.dataset.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner");
+   const simple=(isStaff()?["overview","tasks","digital","appointments","hr"]:["overview","tasks","calendar","appointments","digital","inspection","documents","ai","reports","hr","meetings","preschoolTeacher","education"]).includes(b.dataset.view);
+   b.dataset.simpleNav=simple?"1":"0";b.hidden=(isStaff()&&!simple)||((["finance","media"].includes(b.dataset.view)||(b.dataset.view==="education"&&!state.educationRegistrar)||(b.dataset.view==="preschool"&&!state.preschoolManager))&&state.role!=="owner");
    const ic=b.querySelector(".ic")?.textContent||"•";
    b.innerHTML='<span class="ic">'+esc(ic)+'</span> '+esc((state.simpleMode||isStaff())?(menuNames[b.dataset.view]||fullNames[b.dataset.view]):fullNames[b.dataset.view]);
  });
