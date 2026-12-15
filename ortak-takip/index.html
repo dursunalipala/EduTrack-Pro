@@ -2050,21 +2050,24 @@ function bindDigitalCenter(){
 }
 
 async function fetchAll(){
+const uid=state.user?.id,same=()=>!!uid&&state.user?.id===uid;
+if(!same())return;
 if(isStaff()){
  const q=[sb.from("tasks").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}),
   sb.from("workstreams").select("id,name,lead_user_id").eq("workspace_id",WS),
   sb.from("workspace_members").select("user_id,role,is_active").eq("workspace_id",WS),
   sb.from("task_activity").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(300)];
- const r=await Promise.all(q);for(const a of r)if(a.error)throw a.error;
+ const r=await Promise.all(q);if(!same())return;for(const a of r)if(a.error)throw a.error;
  [state.tasks,state.streams,state.members,state.taskActivities]=r.map(a=>a.data||[]);
  state.tasks=state.tasks.filter(t=>!t.deleted_at);state.deletedTasks=[];state.deletedCatalog=[];
  const ids=[...new Set([state.user.id,...state.members.map(m=>m.user_id)])];
  const p=await sb.from("profiles").select("id,full_name,position_title,whatsapp_phone").in("id",ids);
+ if(!same())return;
  state.profiles=p.data||[];state.goals=[];state.events=[];state.catalog=[];state.invites=[];
  state.notificationQueue=[];state.notifyPrefs=[];state.teamEmails={};state.activityRevisions=[];state.taskAssignmentHistory=[];state.memberStatusHistory=[];await loadDigitalCenter();return;
 }
 const q=[sb.from("workstreams").select("*").eq("workspace_id",WS).order("sort_order"),sb.from("tasks").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}),sb.from("task_catalog").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}),sb.from("goals").select("*").eq("workspace_id",WS),sb.from("calendar_events").select("*").eq("workspace_id",WS),sb.from("workspace_members").select("*").eq("workspace_id",WS),sb.from("workspace_invites").select("email,role,status,created_at").eq("workspace_id",WS).eq("status","pending"),sb.from("notification_queue").select("id,recipient_id,kind,status,payload,created_at,sent_at,last_error").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100),sb.from("notification_preferences").select("*").eq("workspace_id",WS)];
-const r=await Promise.all(q);for(const a of r)if(a.error)throw a.error;
+const r=await Promise.all(q);if(!same())return;for(const a of r)if(a.error)throw a.error;
 [state.streams,state.tasks,state.catalog,state.goals,state.events,state.members,state.invites,state.notificationQueue,state.notifyPrefs]=r.map(a=>a.data||[]);
 state.deletedTasks=state.tasks.filter(t=>!!t.deleted_at);state.tasks=state.tasks.filter(t=>!t.deleted_at);
 state.deletedCatalog=state.catalog.filter(c=>!!c.deleted_at);state.catalog=state.catalog.filter(c=>!c.deleted_at);
@@ -2075,18 +2078,22 @@ const historyResults=await Promise.all([
  sb.from("member_status_history").select("*").eq("workspace_id",WS).order("happened_at",{ascending:false}).limit(1000),
  sb.from("task_activity_revisions").select("*").eq("workspace_id",WS).order("changed_at",{ascending:false}).limit(1000)
 ]);
+if(!same())return;
 for(const result of historyResults)if(result.error)throw result.error;
 [state.taskActivities,state.taskAssignmentHistory,state.memberStatusHistory,state.activityRevisions]=historyResults.map(r=>r.data||[]);
-state.profiles=[];if(ids.length){const p=await sb.from("profiles").select("id,full_name,position_title,whatsapp_phone").in("id",ids);if(!p.error)state.profiles=p.data||[]}
+state.profiles=[];if(ids.length){const p=await sb.from("profiles").select("id,full_name,position_title,whatsapp_phone").in("id",ids);if(!same())return;if(!p.error)state.profiles=p.data||[]}
 await loadDigitalCenter();
+if(!same())return;
 await inspection.load();
+if(!same())return;
 await appointments.load();
+if(!same())return;
 if(state.role==="owner"){
  try{
   const {data}=await sb.auth.getSession(),token=data?.session?.access_token;
   if(token){
    const response=await fetch("https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-admin",{headers:{"Authorization":"Bearer "+token}});
-   if(response.ok){const data=await response.json();state.teamEmails=Object.fromEntries((data.members||[]).map(x=>[x.user_id,x]));}
+   if(response.ok){const data=await response.json();if(!same())return;state.teamEmails=Object.fromEntries((data.members||[]).map(x=>[x.user_id,x]));}
    else console.warn("Admin kullanıcı e-postaları alınamadı:",response.status);
   }
  }catch(e){console.warn("Admin bilgileri okunamadı")}
@@ -2219,13 +2226,41 @@ async function boot(){
  const {data:{user}}=await sb.auth.getUser();if(!user){showAuth();return}$("#authmsg").textContent="";if(!(await enforceInitialPassword(user)))return;state.user=user;
 const {data:me,error:e}=await sb.from("workspace_members").select("role,is_active").eq("workspace_id",WS).eq("user_id",user.id).maybeSingle();if(e){error(e);return}
 if(!me?.is_active){showAuth();$("#password").value="";$("#authmsg").textContent="Bu hesap Ortak Takip ekibine henüz eklenmemiş. Admin hesabınızla giriş yapın veya yöneticinizden personel daveti isteyin. Hesap oluşturmak tek başına yetki vermez.";return}
-state.role=me.role;usageStart();$("#sideemail").textContent=user.email||"";$("#userrole").textContent=labels[state.role]||state.role;$("#avatar").textContent=personInitials(user.user_metadata?.full_name||user.email||"OT");await refresh();$("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
+state.role=me.role;usageStart();$("#sideemail").textContent=user.email||"";$("#userrole").textContent=labels[state.role]||state.role;$("#avatar").textContent=personInitials(user.user_metadata?.full_name||user.email||"OT");await refresh(true);if(state.user?.id!==user.id)return;$("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
 if(!document.hidden){
  backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);
  recordSecurityActivity(true);
 }
-setupAccountMenu();if(new URLSearchParams(window.location.search).get("view")==="kisi-ara"){appointments.openPersonSearch();}else{openTaskFromSharedLink();}startInAppNotifications();void checkPushAccountOwner()}
-async function refresh(){try{state.preschoolManager=false;state.educationRegistrar=false;if(state.role==="manager"){const uid=state.user?.id;const [r,edu]=await Promise.all([sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS}),sb.rpc("edu_registrar_v1",{p_workspace:WS,p_action:"capabilities"})]);if(!uid||state.user?.id!==uid)return;state.preschoolManager=!r.error&&r.data?.view===true;state.educationRegistrar=!edu.error&&edu.data?.view===true}await fetchAll();render()}catch(e){error(e)}}
+setupAccountMenu();const requestedView=new URLSearchParams(window.location.search).get("view");if(requestedView==="kisi-ara"){appointments.openPersonSearch();}else if(requestedView==="ogrenci-kayit"&&state.view!=="education"){toast("Öğrenci Kayıt Merkezi için bu hesabın erişimi doğrulanamadı.");}else{openTaskFromSharedLink();}startInAppNotifications();void checkPushAccountOwner()}
+async function refresh(startup=false){
+ const uid=state.user?.id;
+ if(!uid)return;
+ let separateRegistrar=false,backgroundFetch=false;
+ try{
+  if(startup){state.preschoolManager=false;state.educationRegistrar=false;}
+  if(state.role==="manager"){
+   const [p,e]=await Promise.allSettled([sb.rpc("preschool_my_manager_capabilities",{p_workspace:WS}),sb.rpc("edu_registrar_v1",{p_workspace:WS,p_action:"capabilities"})]);
+   if(state.user?.id!==uid)return;
+   if(p.status==="fulfilled"&&!p.value.error)state.preschoolManager=p.value.data?.view===true;
+   if(e.status==="fulfilled"&&!e.value.error)state.educationRegistrar=e.value.data?.view===true;
+  }
+  const q=new URLSearchParams(window.location.search),view=q.get("view");
+  if(startup&&(state.role==="owner"||state.educationRegistrar)&&(view==="ogrenci-kayit"||(!view&&!q.has("task")&&state.educationRegistrar))){
+   state.view="education";separateRegistrar=true;
+   // The scoped registrar loads its own records. Never wait for the general dashboard to open it.
+   backgroundFetch=true;
+  }
+  if(backgroundFetch){
+   render();
+   void (async()=>{try{await fetchAll()}catch(err){console.warn("Genel Bakış verileri yüklenemedi",err);}
+    if(state.user?.id===uid&&state.view!=="education")render();
+   })();
+   return;
+  }
+  await fetchAll();
+ }catch(e){if(state.user?.id===uid)error(e);}
+ finally{if(!separateRegistrar&&state.user?.id===uid)render();}
+}
 const streamName=id=>state.streams.find(s=>s.id===id)?.name||"Genel",memberName=id=>state.profiles.find(p=>p.id===id)?.full_name||state.members.find(m=>m.user_id===id)?.user_id.slice(0,8)||"Atanmadı";
 
 const memberWhatsAppPhone=id=>state.profiles.find(p=>p.id===id)?.whatsapp_phone||"";
