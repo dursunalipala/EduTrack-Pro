@@ -729,7 +729,12 @@ body *{visibility:hidden!important}
  <button type="button" id="disableDeviceNotifications" hidden>Bildirimleri Kapat</button>
  <button type="button" id="testDeviceNotifications" hidden>Test Bildirimi Gönder</button></div>
  <div id="notifyDeviceStatus" role="status">Cihaz durumu kontrol ediliyor.</div>
- <label><input type="checkbox" id="notifySoundToggle"> Uygulama açıkken bildirim sesi</label>
+ <label><input type="checkbox" id="notifySoundToggle" checked> Uygulama açıkken bildirim sesi</label>
+ <div class="notify-device-buttons" style="align-items:center;margin-top:8px">
+ <label for="notifySoundLevel">Ses seviyesi <output id="notifySoundValue" for="notifySoundLevel">%100</output></label>
+ <input id="notifySoundLevel" type="range" min="10" max="100" step="5" value="100" style="width:min(105px,35vw)">
+ <button type="button" id="previewNotifySound">Sesi test et</button></div>
+ <div class="tiny muted" style="margin-top:6px">Uygulama kapalıyken ses düzeyini telefonunuzun bildirim ayarı belirler.</div>
  </div><div id="notifyUndoBar" class="notify-undo-bar" hidden><span>Bildirim listeden kaldırıldı.</span><button type="button" id="notifyUndoButton">Geri al</button></div>
  <div id="notifyList" class="notify-list"></div>
  <div id="notifyMessageDetail" class="notify-message-detail" hidden role="dialog" aria-modal="true" aria-labelledby="notifyMessageTitle">
@@ -1061,11 +1066,32 @@ function expiredSecuritySessionMessage(){
 /* Each recipient's private in-app inbox is separate from the e-mail queue. */
 
 const PUSH_ENDPOINT=URL+"/functions/v1/ortak-takip-push";
-const PUSH_SOUND_KEY="ortak-takip-push-sound-v1",PUSH_OWNER_KEY="ortak-takip-push-owner-v1";
+// Start everyone on the new audible default; only subsequent choices are stored here.
+const PUSH_SOUND_KEY="ortak-takip-push-sound-v2",PUSH_LEVEL_KEY="ortak-takip-push-level-v2",PUSH_OWNER_KEY="ortak-takip-push-owner-v1";
 let pushBusy=false,pushAudio=null,lastInboxIds=null;
 const playedSoundIds=new Set();
 const canPush=()=>isSecureContext&&("serviceWorker" in navigator)&&("PushManager" in window)&&("Notification" in window);
-const soundOn=()=>{try{return localStorage.getItem(PUSH_SOUND_KEY)==="yes"}catch{return false}};
+let soundChoice=true,soundLevelChoice=100,lastSoundTime=-Infinity;
+const soundOn=()=>{try{return (localStorage.getItem(PUSH_SOUND_KEY)??(soundChoice?"yes":"no"))!=="no"}catch{return soundChoice}};
+const soundLevel=()=>{try{const raw=localStorage.getItem(PUSH_LEVEL_KEY);const level=Number(raw);return raw!==null&&Number.isFinite(level)?Math.min(100,Math.max(10,level)):soundLevelChoice}catch{return soundLevelChoice}};
+function syncSoundControls(){
+ const active=soundOn(),level=soundLevel();
+ const toggle=$("#notifySoundToggle"),profile=$("#profileSound"),slider=$("#notifySoundLevel"),value=$("#notifySoundValue"),test=$("#previewNotifySound");
+ if(toggle)toggle.checked=active;if(profile)profile.checked=active;
+ if(slider){slider.value=String(level);slider.disabled=!active;slider.setAttribute("aria-valuetext","Yüzde "+level);}
+ if(value)value.textContent="%"+level;if(test)test.disabled=!active;
+}
+function saveSoundEnabled(active){
+ soundChoice=active;
+ try{localStorage.setItem(PUSH_SOUND_KEY,active?"yes":"no")}catch{}
+ syncSoundControls();
+}
+function saveSoundLevel(value){
+ const level=Number(value);if(!Number.isFinite(level))return;
+ soundLevelChoice=Math.min(100,Math.max(10,level));
+ try{localStorage.setItem(PUSH_LEVEL_KEY,String(soundLevelChoice))}catch{}
+ syncSoundControls();
+}
 async function callPush(action,payload={}){
  const {data:{session}}=await sb.auth.getSession();
  if(!session?.access_token)throw Error("Lütfen önce giriş yapın.");
@@ -1082,38 +1108,59 @@ function notificationPriority(n){
  const content=String([n?.title,n?.body,n?.message,n?.type].filter(Boolean).join(" ")).toLocaleLowerCase("tr-TR");
  return /kritik|gecik|süresi dol|acil/.test(content)?"critical":/onay|kontrol|atandı|görev/.test(content)?"important":"normal";
 }
-function playTaskSound(priority="normal"){
- if(!soundOn()||document.hidden)return;
+function ensureNotificationAudio(){
+ const Audio=window.AudioContext||window.webkitAudioContext;
+ if(!Audio)return null;
+ if(!pushAudio||pushAudio.state==="closed")pushAudio=new Audio();
+ return pushAudio;
+}
+function primeNotificationAudio(event){
+ if(!event.isTrusted||!state.user||securityLocked||!soundOn()||document.hidden)return;
+ try{const ctx=ensureNotificationAudio();if(ctx&&ctx.state!=="running")void ctx.resume().catch(()=>{});}catch{}
+}
+function playTaskSound(priority="normal",preview=false){
+ if(!soundOn()||document.hidden||securityLocked)return false;
  try{
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio)return;
-  const ctx=pushAudio||new Audio();pushAudio=ctx;
-  if(ctx.state==="suspended")void ctx.resume();
+  const ctx=pushAudio;
+  if(!ctx||ctx.state!=="running")return false;
   const now=ctx.currentTime;
+  if(now-lastSoundTime<.8)return true; // Collapse sound bursts, not inbox entries.
   const tones=priority==="critical"?[880,1175,880,1175]:priority==="important"?[784,1046,1318]:[784,1046];
+  const peak=(priority==="critical"?.60:priority==="important"?.50:.44)*soundLevel()/100;
   tones.forEach((freq,i)=>{
-   const oscillator=ctx.createOscillator(),volume=ctx.createGain(),start=now+i*.17;
+   const oscillator=ctx.createOscillator(),volume=ctx.createGain(),start=now+.015+i*.18;
    oscillator.type=priority==="critical"?"triangle":"sine";
    oscillator.frequency.setValueAtTime(freq,start);
    volume.gain.setValueAtTime(.0001,start);
-   volume.gain.exponentialRampToValueAtTime(priority==="critical"?.16:.11,start+.025);
-   volume.gain.exponentialRampToValueAtTime(.0001,start+.24);
+   volume.gain.exponentialRampToValueAtTime(peak,start+.025);
+   volume.gain.exponentialRampToValueAtTime(.0001,start+.17);
    oscillator.connect(volume);volume.connect(ctx.destination);
-   oscillator.start(start);oscillator.stop(start+.25);
+   oscillator.start(start);oscillator.stop(start+.175);
+   oscillator.onended=()=>{oscillator.disconnect();volume.disconnect();};
   });
-  if(priority==="critical"&&navigator.vibrate)navigator.vibrate([180,90,180]);
- }catch(e){console.warn("Bildirim sesi açılamadı",e)}
+  lastSoundTime=now;
+  if(!preview&&priority==="critical"&&navigator.vibrate)navigator.vibrate([180,90,180]);
+  return true;
+ }catch(e){console.warn("Bildirim sesi açılamadı",e);return false;}
+}
+async function previewNotificationAudio(){
+ if(!soundOn())return;
+ try{
+  const ctx=ensureNotificationAudio();
+  if(!ctx)throw Error("AudioContext unavailable");
+  if(ctx.state!=="running")await ctx.resume();
+  if(!playTaskSound("normal",true))throw Error("Audio unavailable");
+ }catch{toast("Ses çalınamadı. Tarayıcınızın ses ayarını kontrol edin.");}
 }
 function playSoundOnce(id,priority="normal"){
- if(!id||playedSoundIds.has(id))return;
+ if(!id||playedSoundIds.has(id)||!playTaskSound(priority))return;
+ if(playedSoundIds.size>=100)playedSoundIds.clear();
  playedSoundIds.add(id);
- if(playedSoundIds.size>100)playedSoundIds.clear();
- playTaskSound(priority);
 }
 async function updatePushControls(){
  const on=$("#enableDeviceNotifications"),off=$("#disableDeviceNotifications"),test=$("#testDeviceNotifications"),status=$("#notifyDeviceStatus");
  if(!on||!status)return;
- $("#notifySoundToggle").checked=soundOn();
+ syncSoundControls();
  if(!canPush()){
   on.hidden=true;off.hidden=true;test.hidden=true;
   status.textContent="Tarayıcınız arka plan bildirimlerini desteklemiyor.";
@@ -1129,7 +1176,7 @@ async function updatePushControls(){
  catch(e){console.warn("Abonelik kontrolü yapılamadı",e)}
  on.hidden=active;off.hidden=!active;test.hidden=!active;
  on.disabled=pushBusy;off.disabled=pushBusy;test.disabled=pushBusy;
- status.textContent=active?"Telefon bildirimleri açık; uygulama kapalıyken de gelebilir.":"Telefon bildirimleri kapalı. Açmak için izin verin.";
+ status.textContent=active?"Telefon bildirimleri açık; uygulama kapalıyken de gelebilir.":"Kurulum tamamlanmadı. Uygulama kapalıyken bildirim almak için “Telefona Bildirimleri Aç” düğmesine dokunun.";
 }
 async function enablePushOnDevice(){
  if(pushBusy||!state.user||!canPush())return;
@@ -1485,10 +1532,12 @@ function bindInAppNotifications(){
  $("#enableDeviceNotifications").onclick=()=>void enablePushOnDevice();
  $("#disableDeviceNotifications").onclick=()=>void disablePushOnDevice();
  $("#testDeviceNotifications").onclick=()=>void testPushOnDevice();
- $("#notifySoundToggle").onchange=e=>{
-  try{localStorage.setItem(PUSH_SOUND_KEY,e.target.checked?"yes":"no")}catch{}
-  if(e.target.checked)playTaskSound();
- };
+ $("#notifySoundToggle").onchange=e=>{saveSoundEnabled(e.target.checked);if(e.target.checked)void previewNotificationAudio();};
+ $("#notifySoundLevel").oninput=e=>saveSoundLevel(e.target.value);
+ $("#previewNotifySound").onclick=()=>void previewNotificationAudio();
+ document.addEventListener("click",primeNotificationAudio,true);
+ document.addEventListener("keydown",primeNotificationAudio,true);
+ window.addEventListener("storage",e=>{if(!e.key||e.key===PUSH_SOUND_KEY||e.key===PUSH_LEVEL_KEY)syncSoundControls();});
  if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("message",e=>{
    if(e.data?.type==="ortak-push-received"&&state.user&&!securityLocked){
@@ -2391,7 +2440,7 @@ function bindProfile(){
  $("#registerPasskey")?.addEventListener("click",async e=>{const b=e.currentTarget,status=$("#passkeyStatus");b.disabled=true;status.textContent="Cihaz doğrulaması başlatılıyor...";toast("Güvenli giriş kontrol ediliyor. Sonuç Güvenlik ve Şifre bölümünde gösterilecek.");try{if(!window.PublicKeyCredential||typeof sb.auth.registerPasskey!=="function")throw Error("Bu tarayıcı güvenli cihaz girişini desteklemiyor.");const {error:e}=await sb.auth.registerPasskey();if(e)throw e;try{localStorage.setItem(PASSKEY_GATE_KEY,"enabled")}catch{}unlockPasskeyGate();status.textContent="Güvenli cihaz girişi kaydedildi. Sonraki açılışta panel, telefon doğrulaması tamamlanana kadar kilitli kalacak.";}catch(e){const msg=String(e?.message||"");status.textContent=/passkey_disabled/i.test(msg)?"Supabase panelinde Passkeys etkinleştirilmelidir; kayıt henüz yapılamadı.":msg||"Cihaz kaydı yapılamadı.";toast(status.textContent)}finally{b.disabled=false}});
  $("#listPasskeys")?.addEventListener("click",async()=>{const status=$("#passkeyStatus");try{if(typeof sb.auth.passkey?.list!=="function")throw Error("Cihaz yönetimi bu tarayıcıda desteklenmiyor.");const {data,error:e}=await sb.auth.passkey.list();if(e)throw e;status.textContent=(data||[]).length?"Kayıtlı güvenli girişler: "+data.map(x=>x.friendly_name||"Cihaz").join(", "):"Henüz kayıtlı güvenli giriş bulunmuyor."}catch(e){status.textContent=e.message||"Cihaz listesi alınamadı."}});
 
- $("#profileSound")?.addEventListener("change",e=>{try{localStorage.setItem(PUSH_SOUND_KEY,e.target.checked?"yes":"no")}catch{}const bell=$("#notifySoundToggle");if(bell)bell.checked=e.target.checked;$("#profileSettingsStatus").textContent="Bildirim sesi tercihiniz kaydedildi.";toast("Bildirim sesi tercihi kaydedildi.")});
+ $("#profileSound")?.addEventListener("change",e=>{saveSoundEnabled(e.target.checked);$("#profileSettingsStatus").textContent="Bildirim sesi tercihiniz kaydedildi.";toast("Bildirim sesi tercihi kaydedildi.")});
  $("#profileDetailed")?.addEventListener("change",e=>{if(isStaff())return;state.simpleMode=!e.target.checked;try{localStorage.setItem("ortak-takip-ui-mode",state.simpleMode?"simple":"detailed")}catch{}render();toast("Görünüm tercihi kaydedildi.")});
  document.querySelectorAll("[data-profile-action]").forEach(b=>b.onclick=async()=>{
   const a=b.dataset.profileAction;
