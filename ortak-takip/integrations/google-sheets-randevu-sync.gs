@@ -7,7 +7,7 @@
  * Once kurulumKontrol(), sonra zamanlayiciyiKur() calistirin.
  */
 var ORTAK_CONFIG = {
-  spreadsheetId: '12szwnUoY-5V7NgrOwDeGi3SsyA1QaHUR',
+  spreadsheetId: '1rPOzrlclqaWYhCAFBSkgrR6RcZ5JiHZve8YY_P5Ocsk',
   sheetName: '', // Bos: basliginda ID, ad-soyad ve gorusme tarihi olan sayfayi otomatik bul
   endpoint: 'https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-appsheet-sync',
   outboxEndpoint: 'https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-sheet-outbox',
