@@ -856,7 +856,7 @@ body *{visibility:hidden!important}
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.105.0";
 import {createInspectionModule} from "./inspection-module.js?v=20261119-docai1";
 import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1";
-import {createAppointmentModule} from "./appointments-module.js?v=20261215-card-v2";
+import {createAppointmentModule} from "./appointments-module.js?v=20261215-card-actions";
 import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
@@ -908,7 +908,12 @@ const iso=d=>{const a=new Date(d);return a.getFullYear()+"-"+String(a.getMonth()
 const canManage=()=>["owner","manager"].includes(state.role);
 const isStaff=()=>!canManage();
 const reporting=createReportingModule({state,sb,WS,esc,options,toast,render,memberName:id=>memberName(id),streamName:id=>streamName(id),loadReportLibrary,canManage,refresh});
-const appointments=createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource:async(r,data)=>{
+const appointments=createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onPreparePersonFollowup:()=>{
+ if(state.role!=="owner"||state.view!=="appointments")return;
+ openModal("task");
+ const title=$("#modalFields")?.querySelector('[name="title"]');
+ if(title){title.value="Kişi takibi";title.focus();}
+},onOpenPersonSource:async(r,data)=>{
  const uid=state.user?.id;if(!uid||state.role!=="owner"||state.view!=="appointments")return false;
  if(r.source==="student"||r.source==="guardian"){
   if(!education.prepareSource(r.source,r.record_id))return false;

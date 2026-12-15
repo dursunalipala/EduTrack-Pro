@@ -4,9 +4,9 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-card-v2';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-card-actions';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
-export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource}){
+export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
   ['kayit','Kayıt','✓','#138851'],['on_kayit','Ön Kayıt','☑','#a67d06'],
   ['baska_okula_kayit','Başka Okula Kayıt','⊘','#bb4450'],['ilk_randevu','İlk Randevu','◆','#008c91'],
@@ -40,9 +40,9 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const opened=await onOpenPersonSource?.(r,data);
   if(fromForm&&opened&&state.user?.id===old){S().form=false;S().editingId=null;formRelation.reset()}
  };
- const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:openAppointmentSource,onOpenSource:openPersonSource});
+ const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:openAppointmentSource,onOpenSource:openPersonSource,onPrepareFollowup:onPreparePersonFollowup});
  const formRelationActive=()=>state.view==='appointments'&&S().form&&!S().editingId;
- const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive,onOpenSource:(r,d)=>openPersonSource(r,d,true)});
+ const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive,onOpenSource:(r,d)=>openPersonSource(r,d,true),onPrepareFollowup:onPreparePersonFollowup});
  const importer=createAppointmentImporter({sb,WS,state,esc,toast,error,requireActiveSession,render,reload:()=>load(true),getRows:()=>S().rows,today});
  const followup=createAppointmentFollowup({sb,WS,state,esc,toast,error,requireActiveSession,render,getRow:id=>S().rows.find(r=>r.id===id),getPhone:phoneDigits,reload:()=>load(true)});
  const mayEdit=r=>['owner','manager'].includes(state.role)||state.role==='member'&&(r.created_by===state.user?.id||r.staff_user_id===state.user?.id);
