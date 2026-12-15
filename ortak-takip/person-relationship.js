@@ -9,7 +9,9 @@ const statusLabel={
  external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",listed_family:"Bu satırda anne, baba veya veli bilgisi var",listed_current:"Geçerli eğitim yılı listesi",listed_current_family:"Geçerli eğitim yılı listesi, aile bilgisi var",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı",father:"Kaynakta baba adı",mother:"Kaynakta anne adı",guardian:"Kaynakta veli adı",payer:"Kaynakta ödeme sorumlusu"},
  staff:{active:"Aktif görev",historical:"Geçmiş / planlanan görev"}
 };
-const labelStatus=r=>statusLabel[r.source]?.[r.record_status]||"";
+const statusCode=r=>String(r.record_status||"").replace(/^address:/,"");
+const addressMatch=r=>String(r.record_status||"").startsWith("address:");
+const labelStatus=r=>statusLabel[r.source]?.[statusCode(r)]||"";
 const dateTR=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v.split("-").reverse().join("."):"";
 const isSource=r=>r&&Object.hasOwn(sourceLabel,r.source)&&typeof r.match_key==="string"&&typeof r.record_id==="string";
 export function groupRelationshipMatches(rows){
@@ -68,7 +70,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
  function panel(){
   ready();
   if(embedded)return '<div id="'+panelId+'"><div data-rel-results></div></div>';
-  return '<section class="panel" id="'+panelId+'"><h3>Kişi ve kurum ilişkisi</h3><p class="muted">Tek kelime, ad veya soyad, tam telefon ve tam e-posta ile arayabilirsiniz. Adres için örnek: adres: Battalgazi.</p>'+
+  return '<section class="panel" id="'+panelId+'"><h3>Kişi ve kurum ilişkisi</h3><p class="muted">Ad, soyad, telefon, e-posta veya mahalle adıyla arayın. Sadece adres için: adres: Battalgazi.</p>'+
    '<form data-rel-form style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label style="flex:1 1 210px">Ad, soyad, telefon, e-posta veya adres<input name="query" type="search" maxlength="100" autocomplete="off" value="'+esc(query)+'" placeholder="Örn. Kaya, 05… veya adres: Battalgazi"></label><button type="submit" class="btn primary" '+(loading?"disabled":"")+'>Ara</button><button type="button" class="btn" data-rel-clear>Temizle</button></form><div data-rel-results></div></section>';
  }
  function clearDetails(){detailRev++;details=[];detailState=""}
@@ -91,7 +93,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    const phones=Object.entries(d.phones||{}).flatMap(([kind,ns])=>Array.isArray(ns)?ns.map(n=>[kind==="guardian"?"Veli telefonu":"Telefon",n]):[]);
    if(data.phone)phones.push(["Telefon",data.phone]);
    const links=(xs,format)=>Array.isArray(xs)?xs.map(x=>'<section style="padding:8px 0;border-bottom:1px solid #e2e8f0">'+pairs(format(x))+'</section>').join(""):"";
-   const role=familyRole[r.record_status];
+   const role=familyRole[statusCode(r)];
    const ownerSource=/^[A-Za-z0-9_-]{20,100}$/.test(data.file_id||"")?data.file_id:null;
    const fileHref=ownerSource?(data.list_code==="rehber"?"https://drive.google.com/file/d/"+ownerSource+"/view":"https://docs.google.com/spreadsheets/d/"+ownerSource+"/edit"):"";
    const goto=ownerSource?'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+fileHref+'">Kaynak dosyayı aç ↗</a>':(openLabel[r.source]&&typeof onOpenSource==="function"?'<button type="button" class="btn" data-rel-source="'+index+'">'+openLabel[r.source]+'</button>':"");
@@ -124,8 +126,8 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   }catch{if(n===detailRev&&uid===state.user?.id&&isCurrent()){detailState="Kayıt ayrıntıları yüklenemedi.";repaint()}}
  }
  const sourceBuckets=rows=>[...new Set(rows.map(r=>r.source==="external_list"?(r.school||"Dış listeler"):"Ortak Takip"))];
- const hasFamily=rows=>rows.some(r=>r.record_status==="listed_family"||r.record_status==="listed_current_family");
- const isCurrentList=rows=>rows.some(r=>r.record_status==="listed_current"||r.record_status==="listed_current_family");
+ const hasFamily=rows=>rows.some(r=>statusCode(r)==="listed_family"||statusCode(r)==="listed_current_family");
+ const isCurrentList=rows=>rows.some(r=>statusCode(r)==="listed_current"||statusCode(r)==="listed_current_family");
  function cardMarkup(rows){
   const external=rows.every(r=>r.source==="external_list");
   let x='<article id="'+panelId+'-card" style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;padding:14px" data-rel-card><h3>Kurum ilişki kartı · '+esc(rows[0].full_name)+'</h3><p class="muted">Bu kart görülebilen kayıtlara dayanır; kimlik doğrulaması değildir.</p>'+
@@ -140,21 +142,22 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
  function results(){
   if(!status&&!groups.length)return "";
   let x='<p role="status">'+esc(status)+'</p>';
-  if(excess)x+='<p class="muted">İlk 60 kayıt gösteriliyor. Tam telefonla veya daha uzun bir adla aramayı daraltın.</p>';
+  if(excess)x+='<p class="muted">İlk 60 kayıt gösteriliyor. Adresin bir bölümünü daha ekleyerek ya da tam ad veya telefon yazarak aramayı daraltın.</p>';
   if(!groups.length)return x;
   if(groups.length>1)x+='<p class="muted small">Eşleşmeye dokununca kartı hemen altında açılır.</p>';
   const buckets=new Map();
   for(const rows of groups)for(const k of sourceBuckets(rows))buckets.set(k,(buckets.get(k)||0)+1);
-  const items=groups.map((rows,i)=>({rows,i})).filter(x=>sourceFilter==="all"||sourceBuckets(x.rows).includes(sourceFilter));
-  if(!embedded&&buckets.size>1){
-   const filters=[["all",groups.length],...[...buckets].sort((a,b)=>a[0]==="Genel İcmal"?-1:b[0]==="Genel İcmal"?1:a[0].localeCompare(b[0],"tr"))];
+  const addressCount=groups.filter(rows=>rows.some(addressMatch)).length;
+  const items=groups.map((rows,i)=>({rows,i})).filter(x=>sourceFilter==="all"||(sourceFilter==="@address"?x.rows.some(addressMatch):sourceBuckets(x.rows).includes(sourceFilter)));
+  if(!embedded&&(buckets.size>1||addressCount)){
+   const filters=[["all",groups.length],...(addressCount?[["@address",addressCount]]:[]),...[...buckets].sort((a,b)=>a[0]==="Genel İcmal"?-1:b[0]==="Genel İcmal"?1:a[0].localeCompare(b[0],"tr"))];
    x+='<div class="actions" role="group" aria-label="Kaynağa göre süz" style="margin:8px 0 12px">'+filters.map(([k,n])=>
-     '<button type="button" class="btn '+(sourceFilter===k?'primary':'')+'" data-rel-source-filter="'+esc(k)+'" aria-pressed="'+(sourceFilter===k)+'" style="white-space:normal">'+esc((k==="all"?"Tüm kaynaklar":k)+" · "+n)+'</button>').join("")+'</div>';
+     '<button type="button" class="btn '+(sourceFilter===k?'primary':'')+'" data-rel-source-filter="'+esc(k)+'" aria-pressed="'+(sourceFilter===k)+'" style="white-space:normal">'+esc((k==="all"?"Tüm kaynaklar":k==="@address"?"Adres eşleşmeleri":k)+" · "+n)+'</button>').join("")+'</div>';
   }
   x+='<div style="display:grid;gap:8px">'+items.map(({rows,i})=>{
-   const r=rows[0],types=[...new Set(rows.map(y=>familyRole[y.record_status]||sourceLabel[y.source]))],schools=[...new Set(rows.map(y=>y.school).filter(Boolean))];
+   const r=rows[0],types=[...new Set(rows.map(y=>familyRole[statusCode(y)]||sourceLabel[y.source]))],schools=[...new Set(rows.map(y=>y.school).filter(Boolean))];
    const hint=state.role==="owner"?"":r.phone_hint?" · Telefon sonu "+r.phone_hint:"";
-   const labels=[types.join(" · ")+hint,schools.join(", "),isCurrentList(rows)?"Güncel dönem listesi":"",hasFamily(rows)?"Aile bilgisi var":"",rows.length>1?rows.length+" kayıt":""].filter(Boolean);
+   const labels=[rows.some(addressMatch)?"Adres alanında eşleşti":"",types.join(" · ")+hint,schools.join(", "),isCurrentList(rows)?"Güncel dönem listesi":"",hasFamily(rows)?"Aile bilgisi var":"",rows.length>1?rows.length+" kayıt":""].filter(Boolean);
    const open=selected===i;
    return '<div data-rel-row="'+i+'" style="min-width:0"><button type="button" class="btn" style="display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-expanded="'+open+'" aria-pressed="'+open+'"'+(open?' aria-controls="'+panelId+'-card"':'')+'><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(labels.join(" · "))+'</span></button>'+(open?cardMarkup(rows):'')+'</div>';
   }).join("")+'</div>';
@@ -203,7 +206,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    const filter=ev.target.closest("[data-rel-source-filter]");
    if(filter){
     const key=filter.dataset.relSourceFilter;
-    if(key!=="all"&&!groups.some(rows=>sourceBuckets(rows).includes(key)))return;
+    if(key!=="all"&&!groups.some(rows=>key==="@address"?rows.some(addressMatch):sourceBuckets(rows).includes(key)))return;
     sourceFilter=key;selected=-1;ai=aiStatus="";aiLoading=false;aiRev++;clearDetails();draw();return;
    }
    const select=ev.target.closest("[data-rel-select]");
