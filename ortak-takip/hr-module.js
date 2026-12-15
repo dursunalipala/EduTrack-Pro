@@ -617,5 +617,29 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   const {error:err}=await sb.from('hr_job_openings').update({status}).eq('workspace_id',WS).eq('id',id);
   if(err){error(err);await load();draw(root)}else{const j=S().hiringOpenings.find(x=>x.id===id);if(j)j.status=status;draw(root);toast('İlan durumu güncellendi')}
  }
- return {mount,load,view};
+ async function prepareHiringNotification(candidateId,openingId){
+  const currentUser=state.user?.id;
+  if(!currentUser)return null;
+  if(!S().loaded||candidateId&&!S().hiringCandidates.some(c=>c.id===candidateId)||!candidateId&&openingId&&!S().hiringOpenings.some(o=>o.id===openingId))await load();
+  if(state.user?.id!==currentUser||!canViewHiring())return null;
+  const candidate=candidateId?S().hiringCandidates.find(c=>c.id===candidateId):null;
+  if(candidateId&&!candidate)return null;
+  const target=candidate?.opening_id||openingId;
+  if(!target||!canManageHiringOpening(target)||(candidate&&openingId&&candidate.opening_id!==openingId))return null;
+  S().section='hiring';
+  S().hiringDisplay='list';
+  S().hiringFilters={search:'',organization:'all',opening:target,stage:'all',priority:'all',interview:'all',sort:'priority'};
+  return {openingId:target,candidateId:candidate?.id??null};
+ }
+ function focusHiringNotification(root,target){
+  if(!root||!target)return false;
+  const panel=[...root.querySelectorAll('[data-hr-opening-panel]')].find(el=>el.dataset.hrOpeningPanel===target.openingId);
+  const row=target.candidateId?[...panel?.querySelectorAll('[data-hr-candidate-row]')||[]].find(el=>el.dataset.hrCandidateRow===target.candidateId):panel;
+  if(!row||row.hidden)return false;
+  if(target.candidateId&&!row.classList.contains('hr-expanded'))row.querySelector('[data-hr-expand]')?.click();
+  row.tabIndex=-1;
+  row.focus({preventScroll:true});row.scrollIntoView({block:'center'});
+  return true;
+ }
+ return {mount,load,view,prepareHiringNotification,focusHiringNotification};
 }
