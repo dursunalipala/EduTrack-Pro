@@ -1,11 +1,12 @@
 /* Ortak Takip: RLS-bound lookup. No contact data leaves the browser for the optional AI summary. */
-const sourceLabel={appointment:"Randevu",student:"Öğrenci kaydı",guardian:"Veli bağlantısı",candidate:"İK başvurusu",staff:"Personel kaydı"};
+const sourceLabel={appointment:"Randevu",student:"Öğrenci kaydı",guardian:"Veli bağlantısı",candidate:"İK başvurusu",staff:"Personel kaydı",external_list:"Dış liste eşleşmesi"};
 const aiField={appointment:"appointments",student:"students",guardian:"guardians",candidate:"candidates",staff:"staff"};
 const statusLabel={
  appointment:{beklemede:"Beklemede",randevu:"Randevu",ilk_randevu:"İlk randevu",cevap_yok:"Cevap yok",dusunecek:"Düşünecek",erteleme:"Ertelendi",baska_okula_kayit:"Başka okula kayıt",kayit:"Kayıt",on_kayit:"Ön kayıt",olumsuz:"Olumsuz",ulasılamadi:"Ulaşılamadı",ulasilamadi:"Ulaşılamadı",takip:"Takip",iptal:"İptal"},
  student:{active:"Aktif kayıt",draft:"Ön kayıt / taslak",passive:"Pasif",withdrawn:"Ayrıldı",graduated:"Mezun",archived:"Arşiv"},
  guardian:{active:"Aktif öğrenciyle bağlantı",draft:"Ön kayıt / taslak bağlantısı",passive:"Pasif kayıt bağlantısı",withdrawn:"Geçmiş bağlantı",graduated:"Mezun kaydı bağlantısı",archived:"Arşiv bağlantısı"},
  candidate:{new:"Yeni başvuru",call:"Arama",interview:"Görüşme",offer:"Teklif",hired:"İşe alındı",rejected:"Olumsuz",waiting:"Bekliyor"},
+ external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",historical:"Geçmiş liste, güncel kayıt doğrulanmadı"},
  staff:{active:"Aktif görev",historical:"Geçmiş / planlanan görev"}
 };
 const labelStatus=r=>statusLabel[r.source]?.[r.record_status]||"";
@@ -34,6 +35,7 @@ export function relationshipFacts(records){
  const facts={appointments:0,students:0,guardians:0,candidates:0,staff:0};
  const keys=new Set();
  for(const r of records.filter(isSource)){
+  if(!Object.hasOwn(aiField,r.source))continue;
   const k=[r.source,r.record_id,r.school].join(":");
   if(!keys.has(k)){keys.add(k);facts[aiField[r.source]]++}
  }
@@ -63,10 +65,11 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   }).join("")+'</div>';
   if(selected<0||!groups[selected])return x;
   const rows=groups[selected];
+  const external=rows.every(r=>r.source==="external_list");
   x+='<article style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;padding:14px" data-rel-card><h3>Kurum ilişki kartı · '+esc(rows[0].full_name)+'</h3><p class="muted">Bu kart görülebilen kayıtlara dayanır; kimlik doğrulaması değildir.</p>'+
    '<ul style="padding-inline-start:20px">'+rows.map((r,i)=>'<li style="margin:8px 0;overflow-wrap:anywhere">'+esc([sourceLabel[r.source],r.school,labelStatus(r),dateTR(r.record_date)].filter(Boolean).join(" · "))+(r.source==="appointment"&&typeof onOpenAppointment==="function"?'<button type="button" class="btn small" data-rel-appointment="'+i+'">Randevuyu aç</button>':"")+'</li>').join("")+'</ul>'+
-   '<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>'+
-   '<div class="actions"><button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button><button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
+   (external?'<p class="muted small">Bu özel liste yapay zekâ özetine dahil edilmez.</p>':'<p class="muted small">Yapay zekâya ad, telefon, kurum adı veya not gönderilmez; yalnızca kayıt türleri ve adetleri gider.</p>')+
+   '<div class="actions">'+(external?'':'<button type="button" data-rel-ai class="btn primary" '+(aiLoading?"disabled":"")+'>'+(aiLoading?"Özet hazırlanıyor…":"Yapay zekâ ile özetle")+'</button>')+'<button type="button" class="btn" data-rel-print>Yazdır / PDF</button></div>'+
    (aiStatus?'<p role="status">'+esc(aiStatus)+'</p>':'')+(ai?'<h4>Yapay zekâ özeti</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(ai)+'</p>':'')+'</article>';
   return x;
  }
@@ -123,7 +126,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
     if(ai){add("h3","Yapay zekâ özeti");add("p",ai)}
     w.focus();w.print();return;
    }
-   if(!ev.target.closest("[data-rel-ai]")||aiLoading)return;
+   if(!ev.target.closest("[data-rel-ai]")||aiLoading||chosen.every(r=>r.source==="external_list"))return;
    const round=++aiRev,owner=account,facts=relationshipFacts(chosen);
    ai="";aiStatus="";aiLoading=true;draw();
    try{

@@ -1,0 +1,2 @@
+alter table private.relationship_list_entries drop constraint relationship_list_entries_workspace_id_list_code_full_name_key;
+alter table private.relationship_list_entries add constraint relationship_list_distinct_source_observation unique (workspace_id,list_code,full_name,phone_keys);
