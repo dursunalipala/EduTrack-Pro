@@ -344,3 +344,17 @@
 .appt-ai-draft{margin-top:12px;padding:12px;border:1px solid var(--line,#e1e7ef);border-radius:12px}
 .appt-ai-draft p{overflow-wrap:anywhere}
 @media(max-width:600px){.appt-ai-panel{padding:12px}.appt-ai-brand strong{font-size:14px}.appt-ai-head{gap:6px}.appt-ai-toggle{font-size:12px;padding:7px 9px}.appt-ai-summary span{flex:1 1 auto;text-align:center}.appt-ai-actions .btn{flex:1 1 auto;white-space:normal}}
+
+/* Person search and the appointment inline check use the same light surfaces. */
+#relationshipPanel,#apptRelationshipCheck{color:#142c49}
+:is(#relationshipPanel,#apptRelationshipCheck) [data-rel-card]{
+ color:#142c49;background:#fff;border-color:#aab9ca!important;
+ overflow-wrap:anywhere;
+}
+:is(#relationshipPanel,#apptRelationshipCheck) [data-rel-card] section{
+ color:inherit;background:#f8fafc;
+}
+:is(#relationshipPanel,#apptRelationshipCheck) .muted{color:#475569}
+:is(#relationshipPanel,#apptRelationshipCheck) [data-rel-select][aria-pressed="true"]{
+ background:#e4f2fa;border-color:#427185;color:#142c49;
+}
