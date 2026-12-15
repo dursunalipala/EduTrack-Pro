@@ -8,7 +8,7 @@
  */
 var ORTAK_CONFIG = {
   spreadsheetId: '1rPOzrlclqaWYhCAFBSkgrR6RcZ5JiHZve8YY_P5Ocsk',
-  sheetName: '', // Bos: basliginda ID, ad-soyad ve gorusme tarihi olan sayfayi otomatik bul
+  sheetName: 'Sayfa1', // Tek resmi kaynak: Sayfa1. Diger sekmelere dokunma; hata olursa geri donup yanlis sekmeyi secme.
   endpoint: 'https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-appsheet-sync',
   outboxEndpoint: 'https://gnwliizxuryfnpqrynym.supabase.co/functions/v1/ortak-takip-sheet-outbox',
   secretProperty: 'ORTAK_TAKIP_SYNC_KEY',
@@ -65,7 +65,7 @@ function kaynakTablo_() {
     if (id<0||name<0||date<0) continue;
     return {sheet:sheet,header:header,norms:norms,idIndex:id,nameIndex:name,dateIndex:date};
   }
-  throw new Error('ID, VELI/OGRENCI ADI SOYADI ve GORUSME TARIHI basliklarini iceren randevu sekmesi bulunamadi. Yanlis dosya veya basliklar olabilir.');
+  throw new Error('Resmi kaynak sekme "'+ORTAK_CONFIG.sheetName+'" bulunamadi veya basliklari gecersiz. Randevular sekmesine otomatik gecis yapilmayacak.');
 }
 function ozetKontrol_() {
   var table=kaynakTablo_();
