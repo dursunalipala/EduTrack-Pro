@@ -4,7 +4,7 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-family-search';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-list-search';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
@@ -108,9 +108,11 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    (mayArchive()?'<button type="button" class="btn" id="apptImport">↑ İçe Aktar</button>':'')+
    '<button type="button" class="btn" id="apptExport">↓ CSV / Excel</button><button type="button" class="btn" id="apptPrint">⎙ Yazdır</button><button type="button" class="btn" id="apptReload">↻ Yenile</button></div></div>'+
    '<div class="appt-search-row"><span class="appt-search-icon" aria-hidden="true">⌕</span>'+
-   '<input id="apptSearch" type="search" placeholder="İsim, telefon veya ID ile ara" value="'+esc(s.search)+'" aria-label="Randevu ara">'+
+   '<input id="apptSearch" type="search" placeholder="Yalnızca randevu kayıtlarında ara" value="'+esc(s.search)+'" aria-label="Randevu ara">'+
    '<button type="button" class="appt-filter-toggle'+(count?' has-active':'')+'" id="apptFilterToggle" aria-expanded="'+(s.filtersOpen?'true':'false')+'" aria-controls="apptFilters">'+
    '☷ Filtreler'+(count?'<b>'+count+'</b>':'')+' <span aria-hidden="true">'+(s.filtersOpen?'⌃':'⌄')+'</span></button></div>'+
+   (state.role==="owner"?'<div class="actions"><button type="button" class="btn" id="apptSearchSources">İcmal ve rehberde ara</button></div>':'')+
+
    '<div class="appt-filters'+(s.filtersOpen?' is-open':'')+'" id="apptFilters">'+
    '<select id="apptResult" aria-label="Sonuç filtresi"><option value="all">Tüm sonuçlar</option>'+statuses.map(x=>'<option value="'+x[0]+'"'+(s.result===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
    '<select id="apptSchool" aria-label="Kurum filtresi"><option value="all">Tüm kurumlar</option>'+[['aksam','Akşam Lisesi'],['ilkokul','İlkokul'],['anasinifi','Anaokulu'],['ortak','Ortak']].map(x=>'<option value="'+x[0]+'"'+(s.school===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+
@@ -375,6 +377,12 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    try{await navigator.clipboard.writeText(text);toast('Mesaj taslağı kopyalandı; gönderilmedi.')}catch(e){toast('Kopyalama başarısız. Metni seçip kopyalayabilirsiniz.')}
   });
   document.getElementById('apptNew')?.addEventListener('click',()=>{formRelation.reset();s.form=true;s.editingId=null;render()});
+  document.getElementById('apptSearchSources')?.addEventListener('click',()=>{
+    const term=document.getElementById('apptSearch')?.value||"";
+    relation.startSearch(term);
+    s.tab='relation';s.page=1;render();
+    if(!term.trim())requestAnimationFrame(()=>document.querySelector('#relationshipPanel input[type=search]')?.focus());
+  });
   document.getElementById('apptPersonTop')?.addEventListener('click',()=>{s.tab='relation';s.page=1;render();requestAnimationFrame(()=>document.querySelector('#relationshipPanel input[type=search]')?.focus())});
   document.getElementById('apptImport')?.addEventListener('click',()=>importer.show());
   document.querySelectorAll('[data-appt-quick]').forEach(el=>el.addEventListener('change',()=>void quickStatus(el)));

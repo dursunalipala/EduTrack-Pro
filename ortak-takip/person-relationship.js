@@ -6,7 +6,7 @@ const statusLabel={
  student:{active:"Aktif kayıt",draft:"Ön kayıt / taslak",passive:"Pasif",withdrawn:"Ayrıldı",graduated:"Mezun",archived:"Arşiv"},
  guardian:{active:"Aktif öğrenciyle bağlantı",draft:"Ön kayıt / taslak bağlantısı",passive:"Pasif kayıt bağlantısı",withdrawn:"Geçmiş bağlantı",graduated:"Mezun kaydı bağlantısı",archived:"Arşiv bağlantısı"},
  candidate:{new:"Yeni başvuru",call:"Arama",interview:"Görüşme",offer:"Teklif",hired:"İşe alındı",rejected:"Olumsuz",waiting:"Bekliyor"},
- external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı",father:"Kaynakta baba adı",mother:"Kaynakta anne adı",guardian:"Kaynakta veli adı",payer:"Kaynakta ödeme sorumlusu"},
+ external_list:{listed:"Listedeki eşleşme, kayıt durumu doğrulanmadı",listed_family:"Bu satırda anne, baba veya veli bilgisi var",historical:"Geçmiş liste, güncel kayıt doğrulanmadı",directory:"Telefon rehberinde kayıtlı; kurum ilişkisi doğrulanmadı",father:"Kaynakta baba adı",mother:"Kaynakta anne adı",guardian:"Kaynakta veli adı",payer:"Kaynakta ödeme sorumlusu"},
  staff:{active:"Aktif görev",historical:"Geçmiş / planlanan görev"}
 };
 const labelStatus=r=>statusLabel[r.source]?.[r.record_status]||"";
@@ -62,8 +62,8 @@ export function contactEmail(value){
 }
 export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment,onOpenSource,onPrepareFollowup,embedded=false,isCurrent=()=>state.view==="appointments"&&state.appointmentsModule?.tab==="relation"}){
  const panelId=embedded?"appointmentRelationshipPanel":"relationshipPanel";
- let account=null,query="",groups=[],selected=-1,status="",ai="",aiStatus="",loading=false,aiLoading=false,rev=0,aiRev=0,excess=false,detailRev=0,details=[],detailState="";
- function reset(){account=state.user?.id||null;query="";groups=[];selected=-1;status=ai=aiStatus="";loading=aiLoading=excess=false;rev++;aiRev++;clearDetails()}
+ let account=null,query="",groups=[],selected=-1,status="",ai="",aiStatus="",loading=false,aiLoading=false,rev=0,aiRev=0,excess=false,detailRev=0,details=[],detailState="",sourceFilter="all",pendingSearch=false;
+ function reset(){account=state.user?.id||null;query="";groups=[];selected=-1;status=ai=aiStatus="";loading=aiLoading=excess=false;sourceFilter="all";pendingSearch=false;rev++;aiRev++;clearDetails()}
  function ready(){if(account!==state.user?.id)reset()}
  function panel(){
   ready();
@@ -123,16 +123,28 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    repaint();
   }catch{if(n===detailRev&&uid===state.user?.id&&isCurrent()){detailState="Kayıt ayrıntıları yüklenemedi.";repaint()}}
  }
+ const sourceBucket=rows=>rows.every(r=>r.source==="external_list")?(rows[0].school||"Dış listeler"):"Ortak Takip";
+ const familyFirst=rows=>rows.some(r=>r.record_status==="listed_family")?0:1;
  function results(){
   if(!status&&!groups.length)return "";
   let x='<p role="status">'+esc(status)+'</p>';
   if(excess)x+='<p class="muted">İlk 60 kayıt gösteriliyor. Tam telefonla veya daha uzun bir adla aramayı daraltın.</p>';
   if(!groups.length)return x;
   if(groups.length>1)x+='<p class="muted">Birden fazla eşleşme var. Aynı telefon farklı kişilere ait olabilir; kartı açmadan önce doğru kaydı seçin.</p>';
-  x+='<div style="display:grid;gap:8px">'+groups.map((rows,i)=>{
+  const buckets=new Map();
+  for(const rows of groups){const k=sourceBucket(rows);buckets.set(k,(buckets.get(k)||0)+1)}
+  const items=groups.map((rows,i)=>({rows,i})).filter(x=>sourceFilter==="all"||sourceBucket(x.rows)===sourceFilter);
+  if(sourceFilter!=="all")items.sort((a,b)=>familyFirst(a.rows)-familyFirst(b.rows)||a.i-b.i);
+  if(!embedded&&buckets.size>1){
+   const filters=[["all",groups.length],...[...buckets].sort((a,b)=>a[0]==="Genel İcmal"?-1:b[0]==="Genel İcmal"?1:a[0].localeCompare(b[0],"tr"))];
+   x+='<div class="actions" role="group" aria-label="Kaynağa göre süz" style="margin:8px 0 12px">'+filters.map(([k,n])=>
+     '<button type="button" class="btn '+(sourceFilter===k?'primary':'')+'" data-rel-source-filter="'+esc(k)+'" aria-pressed="'+(sourceFilter===k)+'" style="white-space:normal">'+esc((k==="all"?"Tüm kaynaklar":k)+" · "+n)+'</button>').join("")+'</div>';
+  }
+  x+='<div style="display:grid;gap:8px">'+items.map(({rows,i})=>{
+
    const r=rows[0],types=[...new Set(rows.map(y=>familyRole[y.record_status]||sourceLabel[y.source]))],schools=[...new Set(rows.map(y=>y.school).filter(Boolean))];
    const hint=state.role==="owner"?"":r.phone_hint?" · Telefon sonu "+r.phone_hint:" · Telefon doğrulanmadı";
-   return '<button type="button" class="btn" style="text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-pressed="'+(selected===i)+'"><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(types.join(" · ")+hint+(schools.length?" · "+schools.join(", "):""))+'</span></button>';
+   return '<button type="button" class="btn" style="text-align:left;white-space:normal;overflow-wrap:anywhere" data-rel-select="'+i+'" aria-pressed="'+(selected===i)+'"><strong>'+esc(r.full_name)+'</strong><br><span class="small">'+esc(types.join(" · ")+hint+(schools.length?" · "+schools.join(", "):"")+(familyFirst(rows)===0?" · Aile bilgisi var":""))+'</span></button>';
   }).join("")+'</div>';
   if(selected<0||!groups[selected])return x;
   const rows=groups[selected];
@@ -155,7 +167,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   const repaint=()=>{if(current())document.getElementById(panelId)?._relRedraw?.()};
   root._relRedraw=draw;draw();
   if(selected>=0&&!detailState&&!details.length)void loadDetails(repaint);
-  function clearResults(){status=ai=aiStatus="";groups=[];selected=-1;loading=aiLoading=excess=false;rev++;aiRev++;clearDetails()}
+  function clearResults(){status=ai=aiStatus="";groups=[];selected=-1;loading=aiLoading=excess=false;sourceFilter="all";rev++;aiRev++;clearDetails()}
   if(form){
   input.addEventListener("input",()=>{query=input.value;clearResults();draw()});
   root.querySelector("[data-rel-clear]").onclick=()=>{query="";clearResults();draw();input.focus()};
@@ -178,8 +190,19 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    }catch{if(run===rev&&owner===state.user?.id&&current())status="Arama yapılamadı. Bağlantınızı ve oturumunuzu kontrol edin."}
    finally{if(run===rev&&owner===state.user?.id){loading=false;repaint()}}
   };
+  if(pendingSearch){
+   pendingSearch=false;
+   const term=query;
+   queueMicrotask(()=>{if(root.isConnected&&current()&&input.value===term&&term)void form.onsubmit({preventDefault(){}})});
+  }
   }
   out.onclick=async ev=>{
+   const filter=ev.target.closest("[data-rel-source-filter]");
+   if(filter){
+    const key=filter.dataset.relSourceFilter;
+    if(key!=="all"&&!groups.some(rows=>sourceBucket(rows)===key))return;
+    sourceFilter=key;selected=-1;ai=aiStatus="";aiLoading=false;aiRev++;clearDetails();draw();return;
+   }
    const select=ev.target.closest("[data-rel-select]");
    if(select){selected=Number(select.dataset.relSelect);ai=aiStatus="";aiLoading=false;aiRev++;draw();void loadDetails(repaint);out.querySelector("[data-rel-card]")?.scrollIntoView({block:"nearest"});return}
    const chosen=groups[selected];if(!chosen)return;
@@ -221,7 +244,10 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
   status=groups.length?groups.length+" eşleşme bulundu.":"Erişebildiğiniz kayıtlarda eşleşme bulunamadı.";
   if(groups.length===1)selected=0;
  }
- return {panel,bind,reset,presentRows};
+ function startSearch(term){
+  reset();query=String(term??"").trim().slice(0,100);pendingSearch=Boolean(query);
+ }
+ return {panel,bind,reset,presentRows,startSearch};
 }
 
 export function completedAppointmentPhone(value){
