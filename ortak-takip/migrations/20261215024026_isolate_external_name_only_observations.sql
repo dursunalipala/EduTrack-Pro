@@ -1,0 +1,3 @@
+alter table private.relationship_list_entries add column observation_variant text not null default '' check (char_length(observation_variant)<=160);
+alter table private.relationship_list_entries drop constraint relationship_list_distinct_source_observation;
+alter table private.relationship_list_entries add constraint relationship_list_distinct_source_observation unique (workspace_id,list_code,full_name,phone_keys,observation_variant);

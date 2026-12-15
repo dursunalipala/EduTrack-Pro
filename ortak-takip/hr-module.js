@@ -641,5 +641,17 @@ export function createHrModule({sb,WS,state,esc,toast,error}) {
   row.focus({preventScroll:true});row.scrollIntoView({block:'center'});
   return true;
  }
- return {mount,load,view,prepareHiringNotification,focusHiringNotification};
+ async function preparePersonSource(id){
+  const uid=state.user?.id;if(!uid||!owner())return false;
+  if(!S().loaded||!S().employees.some(x=>x.id===id))await load();
+  if(state.user?.id!==uid||!owner()||!S().employees.some(x=>x.id===id))return false;
+  S().section='staff';S().selected='all';S().query='';return true;
+ }
+ function focusPersonSource(root,id){
+  const btn=[...root?.querySelectorAll('[data-hr-edit]')||[]].find(x=>x.dataset.hrEdit===id);
+  if(!btn)return false;
+  const row=btn.closest('tr');if(!row)return false;
+  row.tabIndex=-1;row.focus({preventScroll:true});row.scrollIntoView({block:'center'});return true;
+ }
+ return {mount,load,view,prepareHiringNotification,focusHiringNotification,preparePersonSource,focusPersonSource};
 }

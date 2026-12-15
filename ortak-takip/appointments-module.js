@@ -4,9 +4,9 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-private-lists';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-card-v2';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
-export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render}){
+export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource}){
  const statuses=[
   ['kayit','Kayıt','✓','#138851'],['on_kayit','Ön Kayıt','☑','#a67d06'],
   ['baska_okula_kayit','Başka Okula Kayıt','⊘','#bb4450'],['ilk_randevu','İlk Randevu','◆','#008c91'],
@@ -26,15 +26,23 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
  const phoneButtons=r=>followup.quickActions(r);
  const blank=()=>({full_name:'',education_status:'',school_unit:'aksam',followup_date:'',age:'',grade:'',aol_credit:'',quoted_amount:'',province:'İstanbul',district:'',phone:'',staff_user_id:'',staff_name:'',contact_date:today(),first_contact:'',appointment_date:'',appointment_time:'',branch:'SLT',outcome:'beklemede',notes:'',identity_document_url:'',document_url:''});
  const S=()=>state.appointmentsModule||(state.appointmentsModule={rows:[],taskLinks:[],loaded:false,loading:false,ownerId:null,tab:'icmal',page:1,mobileLayout:'cards',filtersOpen:false,search:'',result:'all',school:'all',branch:'all',order:'latest',calendarMode:'month',calendarDate:today(),selectedDay:today(),form:false,editingId:null,archive:false});
- const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:async id=>{
+ const openAppointmentSource=async(id,fromForm=false)=>{
   if(!S().rows.some(r=>r.id===id&&!r.deleted_at))await load(true);
-  if(state.view!=='appointments'||S().tab!=='relation')return;
+  if(state.view!=='appointments'||(!fromForm&&S().tab!=='relation')||(fromForm&&(!S().form||S().editingId)))return;
   const row=S().rows.find(r=>r.id===id&&!r.deleted_at);
   if(!row||!mayEdit(row)){toast('Randevu ayrıntısı bu hesapla açılamıyor; kaynak kartı kullanılabilir.');return;}
   S().editingId=row.id;S().form=true;render();
- }});
+ };
+ const openPersonSource=async(r,data,fromForm=false)=>{
+  if(fromForm&&!confirm("Kaydedilmemiş randevu formundan çıkıp kaynak kaydı açmak istiyor musunuz?"))return;
+  if(r.source==="appointment"){await openAppointmentSource(r.record_id,fromForm);return}
+  const old=state.user?.id;
+  const opened=await onOpenPersonSource?.(r,data);
+  if(fromForm&&opened&&state.user?.id===old){S().form=false;S().editingId=null;formRelation.reset()}
+ };
+ const relation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,onOpenAppointment:openAppointmentSource,onOpenSource:openPersonSource});
  const formRelationActive=()=>state.view==='appointments'&&S().form&&!S().editingId;
- const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive});
+ const formRelation=createPersonRelationship({sb,WS,state,esc,requireActiveSession,embedded:true,isCurrent:formRelationActive,onOpenSource:(r,d)=>openPersonSource(r,d,true)});
  const importer=createAppointmentImporter({sb,WS,state,esc,toast,error,requireActiveSession,render,reload:()=>load(true),getRows:()=>S().rows,today});
  const followup=createAppointmentFollowup({sb,WS,state,esc,toast,error,requireActiveSession,render,getRow:id=>S().rows.find(r=>r.id===id),getPhone:phoneDigits,reload:()=>load(true)});
  const mayEdit=r=>['owner','manager'].includes(state.role)||state.role==='member'&&(r.created_by===state.user?.id||r.staff_user_id===state.user?.id);
