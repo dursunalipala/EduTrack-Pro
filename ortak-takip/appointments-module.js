@@ -4,7 +4,7 @@
  */
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
-import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261215-narrow-draft';
+import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261216-manager-appointment-card';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
