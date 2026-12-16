@@ -1125,10 +1125,10 @@ function playTaskSound(priority="normal",preview=false){
   if(!ctx||ctx.state!=="running")return false;
   const now=ctx.currentTime;
   if(now-lastSoundTime<.8)return true; // Collapse sound bursts, not inbox entries.
-  const tones=priority==="critical"?[880,1175,880,1175]:priority==="important"?[784,1046,1318]:[784,1046];
+  const tones=priority==="critical"?[880,1175,880,1175]:priority==="important"?[784,1046,1318]:[784,988,1175]; // Modern Pixel: standard notifications
   const peak=(priority==="critical"?.60:priority==="important"?.50:.44)*soundLevel()/100;
   tones.forEach((freq,i)=>{
-   const oscillator=ctx.createOscillator(),volume=ctx.createGain(),start=now+.015+i*.18;
+   const oscillator=ctx.createOscillator(),volume=ctx.createGain(),start=now+.015+i*(priority==="normal"?.175:.18);
    oscillator.type=priority==="critical"?"triangle":"sine";
    oscillator.frequency.setValueAtTime(freq,start);
    volume.gain.setValueAtTime(.0001,start);
