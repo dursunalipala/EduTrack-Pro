@@ -632,7 +632,7 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
     const labels=["year",...controls].map(k=>field(k).selectedOptions[0]?.textContent).filter((v,i)=>i===0||field(controls[i-1]).value);
     note.textContent=yearLabel+" · "+people+" tekil öğrenci · "+rows.length+" kayıt";
     content.replaceChildren();
-    if(!rows.length){content.textContent="Bu filtrelerle eşleşen kayıt yok.";return}
+    if(!rows.length&&mode!=="summary"){content.textContent="Bu filtrelerle eşleşen kayıt yok.";return}
     const count=(items,k)=>k?items.filter(x=>x.status===k).length:items.length;
     const totals=items=>[count(items,"active"),count(items,"draft"),items.filter(x=>!["active","draft"].includes(x.status)).length,count(items)];
     let sections;
@@ -663,7 +663,15 @@ async function history(root,student){try{const [years,orgs,classes,res]=await Pr
      data.sort((a,b)=>byText(a[1],b[1])||byText(a[0],b[0]));
      sections=[["Öğrenci listesi",["Okul no","Ad soyad","Kurum","Eğitim yılı","Sınıf","Şube","Grup","Durum"],data]];
     }
-    content.innerHTML=sections.map(x=>table(...x)).join("");
+    const scoped=classes.filter(c=>(!field("org").value||c.organization_id===field("org").value)&&(!field("grade").value||String(c.grade)===field("grade").value)&&(!field("section").value||String(c.section)===field("section").value));
+    const active=rows.filter(x=>x.status==="active"), draft=rows.filter(x=>x.status==="draft");
+    const cap=scoped.reduce((n,c)=>n+Math.max(0,Number(c.capacity)||0),0);
+    const complete=scoped.length>0&&scoped.every(c=>Number(c.capacity)>0);
+    const cards=[["Aktif öğrenci",new Set(active.map(x=>x.student_id)).size,"active"],["Ön kayıt",draft.length,"draft"],["Sınıf / şube",scoped.length,""],["Tanımlı kontenjan",complete?cap:"Eksik",""]];
+    const dashboard=mode==="summary"?'<section style="margin:12px 0"><h3>Öğrenci yönetim özeti</h3><div class="edu-grid">'+cards.map(([t,v,k])=>'<button type="button" class="btn" data-stat="'+e(k)+'" '+(!k?'disabled':'')+' style="padding:16px;text-align:left"><strong style="display:block;font-size:1.5rem">'+e(v)+'</strong>'+e(t)+'</button>').join("")+'</div><h4>Kurumlara göre aktif kayıt dağılımı</h4>'+orgs.filter(o=>!field("org").value||o.id===field("org").value).map(o=>{const n=active.filter(x=>x.organization_id===o.id).length;return '<div style="margin:8px 0"><button type="button" class="btn" data-org-stat="'+e(o.id)+'">'+e(o.name)+' · '+n+'</button><div style="height:10px;background:#dbe5ef;border-radius:5px"><div style="height:100%;background:#234b78;border-radius:5px;width:'+Math.round(n/Math.max(1,active.length)*100)+'%"></div></div></div>'}).join("")+'<small>Kontenjan sınıf ve şube filtresine göre hesaplanır; grup ve durum filtrelerinden bağımsızdır.</small></section>':"";
+    content.innerHTML=dashboard+sections.map(x=>table(...x)).join("");
+    content.querySelectorAll("[data-stat]:not(:disabled)").forEach(b=>b.onclick=()=>{field("status").value=b.dataset.stat;mode="list";draw()});
+    content.querySelectorAll("[data-org-stat]").forEach(b=>b.onclick=()=>{field("org").value=b.dataset.orgStat;field("grade").value="";field("section").value="";field("group").value="";field("status").value="active";refreshOptions();mode="list";draw()});
     printRows={sections,labels,people,rows:rows.length,mode};
     toggleExports(false);
    }
