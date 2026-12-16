@@ -71,7 +71,22 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
     if(g)d.guardian_id=g.id;await rpc("save_guardian",inOrg,id,d);if(live()&&form.isConnected){toast("Veli bilgileri kaydedildi.");await openRow(id);}
    });
   }
-  function editStudent(inOrg,record){
+  function registrationLayout(f,orgName,yearName){
+  const grid=f.querySelector(".edu-grid");if(!grid)return;
+  const style=document.createElement("style");style.textContent=".edu-registration{max-width:850px;margin:12px auto!important}.edu-reg-head{background:#102744;color:white;padding:16px;border-radius:12px;display:flex;gap:12px;align-items:center}.edu-reg-head b{border:1px solid white;border-radius:8px;padding:10px;font-size:22px}.edu-reg-head small{display:block;color:#dce6f4}.edu-reg-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.edu-reg-tabs button{min-height:54px;border:1px solid #cbd5e1;border-radius:9px;background:var(--card,#fff);color:inherit;cursor:pointer;font:inherit}.edu-reg-tabs button[aria-pressed=true]{background:#102744;color:white}.edu-registration [hidden]{display:none!important}.edu-reg-context{padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin:10px 0}.edu-registration .edu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.edu-registration label{display:grid;gap:5px}.edu-registration input,.edu-registration select{min-width:0;width:100%;box-sizing:border-box;min-height:40px}";
+  f.classList.add("edu-registration");f.prepend(style);
+  const head=document.createElement("div");head.className="edu-reg-head";head.innerHTML='<b>EK</b><div><strong>Öğrenci Kayıt Merkezi</strong><small>ELİT EĞİTİM KURUMLARI</small></div>';f.prepend(head);
+  const context=document.createElement("div");context.className="edu-reg-context";context.textContent=[orgName,yearName].filter(Boolean).join(" · ");grid.before(context);
+  const tabs=document.createElement("div");tabs.className="edu-reg-tabs";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Kayıt bölümleri");grid.before(tabs);
+  const sections=["Öğrenci","Veli","Ücret","Evrak","Diğer","Sözleşme"],icons=["♙","♧","₺","▤","☷","▧"];
+  const nodes=[...grid.children];const group=n=>{const key=n.querySelector("input,select")?.name;return ["phone","email","home_address","work_address"].includes(key)?1:["group_name","status"].includes(key)?4:0};
+  const info=document.createElement("p");info.setAttribute("role","status");grid.after(info);
+  const messages=["","Öğrenci iletişim bilgileri. Veli bağlantıları kayıt açıldıktan sonra düzenlenebilir.","Ücret alanları henüz bu forma bağlanmadı.","Evrak yükleme mevcut öğrenci kartından yapılır.","","MEB sözleşme üretimi henüz bu forma bağlanmadı."];
+  function show(i){nodes.forEach(n=>n.hidden=group(n)!==i);[...tabs.children].forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));info.textContent=messages[i];}
+  sections.forEach((label,i)=>{const b=document.createElement("button");b.type="button";b.textContent=icons[i]+" "+label;b.onclick=()=>show(i);tabs.append(b)});
+  f.addEventListener("invalid",ev=>{const n=nodes.find(x=>x.contains(ev.target));if(n)show(group(n));},true);show(0);
+ }
+ function editStudent(inOrg,record){
    const n=record?.enrollment,p=record?.student;const start=n?.status||"draft";
    const states=start==="draft"?["draft","active"]:[start];
    const form=makeForm(n?"Öğrenci kaydını düzenle":"Yeni öğrenci kaydı",
@@ -84,6 +99,7 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
    form.elements.year_id.value=n?.year_id||year.value||setup.active_year||setup.years[0]?.id||"";
    const sync=()=>{form.elements.class_id.innerHTML=choice(setup.classes.filter(c=>c.organization_id===inOrg&&c.year_id===form.elements.year_id.value),c=>c.grade+" / "+c.section,"Belirtilmedi");};
    form.elements.year_id.onchange=sync;sync();form.elements.class_id.value=n?.class_id||"";
+   registrationLayout(form,setup.organizations.find(o=>o.id===inOrg)?.name,setup.years.find(y=>y.id===form.elements.year_id.value)?.name);
    if(n){
     const box=document.createElement("section");box.innerHTML="<h4>Veli bağlantıları</h4>";
     for(const g of record.guardians){const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=g.first_name+" "+g.last_name+" · "+g.relationship;b.onclick=()=>editGuardian(inOrg,n.id,g);box.append(b);}
