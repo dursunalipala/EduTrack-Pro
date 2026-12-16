@@ -80,8 +80,9 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    '<form data-rel-form style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label style="flex:1 1 210px">Ad, soyad, telefon, e-posta veya adres<input name="query" type="search" maxlength="100" autocomplete="off" value="'+esc(query)+'" placeholder="Örn. Kaya, 05… veya adres: Battalgazi"></label><button type="submit" class="btn primary" '+(loading?"disabled":"")+'>Ara</button><button type="button" class="btn" data-rel-clear>Temizle</button>'+narrowControls()+'</form><div data-rel-results></div></section>';
  }
  function clearDetails(){detailRev++;details=[];detailState=""}
+ const canViewDetails=r=>state.role==="owner"||(state.role==="manager"&&r.source==="appointment");
  function cardDetails(rows){
-  if(state.role!=="owner")return "";
+  if(!rows.some(canViewDetails))return "";
   if(detailState)return '<p class="muted" role="status">'+esc(detailState)+'</p>';
   const pairs=fields=>'<dl style="margin:8px 0;display:grid;gap:4px">'+fields.filter(([,v])=>v!==null&&v!==undefined&&String(v).trim()).map(([k,v])=>'<div><dt style="display:inline;font-weight:600">'+esc(k)+': </dt><dd style="display:inline;margin:0">'+esc(v)+'</dd></div>').join("")+'</dl>';
   const button=(href,label,external=false)=>'<a class="btn" style="white-space:nowrap;min-height:40px;display:inline-flex;align-items:center" href="'+esc(href)+'"'+(external?' target="_blank" rel="noopener noreferrer"':'')+'>'+label+'</a>';
@@ -94,7 +95,7 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    const href=contactEmail(email);
    return email?'<div style="margin:8px 0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>: '+esc(email)+(href?'<div style="margin-top:5px">'+button(href,"E-posta yaz")+'</div>':'')+'</div>':'';
   };
-  return details.filter(x=>x?.data).map(({r,data,index})=>{
+  return details.filter(x=>x?.data&&canViewDetails(x.r)).map(({r,data,index})=>{
    const d=data.details||{};
    const phones=Object.entries(d.phones||{}).flatMap(([kind,ns])=>Array.isArray(ns)?ns.map(n=>[kind==="guardian"?"Veli telefonu":"Telefon",n]):[]);
    if(data.phone)phones.push(["Telefon",data.phone]);
@@ -117,8 +118,8 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
  }
  async function loadDetails(repaint){
   clearDetails();
-  const chosen=groups[selected];
-  if(state.role!=="owner"||!chosen?.length)return;
+  const chosen=groups[selected]?.filter(canViewDetails);
+  if(!chosen?.length)return;
   const n=detailRev,uid=account;
   const unique=chosen.filter((r,i,a)=>i===a.findIndex(x=>x.source===r.source&&x.record_id===r.record_id)).slice(0,8);
   detailState="Kayıt ayrıntıları yükleniyor…";repaint();
