@@ -2253,7 +2253,7 @@ async function refresh(startup=false){
   if(backgroundFetch){
    render();
    void (async()=>{try{await fetchAll()}catch(err){console.warn("Genel Bakış verileri yüklenemedi",err);}
-    if(state.user?.id===uid&&state.view!=="education"&&!(state.educationRegistrar&&state.view==="overview"))render();
+    if(state.user?.id===uid&&state.view!=="education")render();
    })();
    return;
   }
@@ -2811,7 +2811,11 @@ function stat(label,num,detail,taskFilter=null){
  const colorKey={review:"approval",all:"total",active:"ongoing",completed:"completed",overdue:"overdue",critical:"critical"}[taskFilter]||"total";
  return '<button type="button" class="card dashboard-stat dashboard-stat--'+colorKey+'" data-task-jump="'+esc(taskFilter)+'" aria-label="'+esc(label+': '+num+'. İlgili görevleri aç')+'">'+markup+'<div class="stat-hint" aria-hidden="true">Görevleri gör →</div></button>';
 }
-function overview(){if(state.role==="manager"&&state.educationRegistrar)return education.registrarHome();if(state.simpleMode||isStaff())return simpleOverview();const ts=state.tasks,done=ts.filter(t=>t.status==="tamamlandi").length,active=ts.filter(t=>t.status==="devam_ediyor").length,late=ts.filter(t=>t.due_date&&t.due_date<iso(new Date())&&!["tamamlandi","iptal"].includes(t.status)).length,priority=ts.filter(t=>t.priority==="kritik"&&t.status!=="tamamlandi").length;
+function overview(){
+ const dashboard=standardOverview();
+ return state.role==="manager"&&state.educationRegistrar?dashboard+education.registrarHome():dashboard;
+}
+function standardOverview(){if(state.simpleMode||isStaff())return simpleOverview();const ts=state.tasks,done=ts.filter(t=>t.status==="tamamlandi").length,active=ts.filter(t=>t.status==="devam_ediyor").length,late=ts.filter(t=>t.due_date&&t.due_date<iso(new Date())&&!["tamamlandi","iptal"].includes(t.status)).length,priority=ts.filter(t=>t.priority==="kritik"&&t.status!=="tamamlandi").length;
 const approvals=canManage()?ts.filter(awaitingMyApproval).length:0;
 const soon=[...ts].filter(t=>t.status!=="tamamlandi"&&t.status!=="iptal").sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999")).slice(0,6);
 return dailyManagementBrief()+'<div class="kpi management-kpi">'+(canManage()?stat("Onayımı Bekleyen",approvals,"Kontrolünüze sunulan görevler","review"):"")+stat("Toplam görev",ts.length,"Kayıtlı işler","all")+stat("Devam eden",active,"Aktif çalışmalar","active")+stat("Tamamlanan",done,"Sonuçlanan işler","completed")+stat("Geciken",late,"Süresi geçen","overdue")+stat("Kritik",priority,"Öncelikli takip","critical")+'</div><div class="twocol"><section class="panel"><div class="titlebar"><h2>Yakın Takip</h2><button class="btn sm" data-view="tasks">Tüm görevler</button></div>'+(soon.length?soon.map(t=>'<div class="stream"><div class="row"><div style="min-width:0"><div style="font-weight:700;font-size:14px">'+esc(t.title)+'</div><div class="small muted" style="margin-top:5px">'+esc(streamName(t.workstream_id))+' · '+(t.due_date?date(t.due_date):"Tarih atanmamış")+'</div></div><span class="tag '+esc(t.priority)+'">'+esc(labels[t.priority])+'</span></div></div>').join(""):'<div class="empty">Takip edilecek görev yok.</div>')+'</section><section class="panel"><h2>İş Grupları İlerlemesi</h2>'+state.streams.map(s=>{const list=ts.filter(t=>t.workstream_id===s.id),pct=list.length?Math.round(list.filter(t=>t.status==="tamamlandi").length/list.length*100):0;return '<div class="stream"><div class="row small"><strong>'+esc(s.name)+'</strong><span>'+list.length+' iş · %'+pct+'</span></div><div class="bar" style="margin-top:11px"><i style="width:'+pct+'%;background:'+esc(s.color)+'"></i></div></div>'}).join("")+'</section></div><section class="panel"><div class="row"><div><h2>Hedef Gerçekleşmesi</h2><div class="muted small">'+state.goals.length+' hedef tanımlı</div></div><button data-view="goals" class="btn sm">Hedefleri Gör</button></div></section>'}
