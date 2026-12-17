@@ -10,6 +10,14 @@ const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVI
 const input=await req.text();
 if(input.length>185000)return reply({error:"too_large"},413);
 const body=JSON.parse(input);
+if(body?.action==="panel_pilot_v1"){
+ if(!["panel-demo","panel-test"].includes(body.id))return reply({error:"invalid_scope"},400);
+ if(body.version!=null&&(!Number.isSafeInteger(body.version)||body.version<0))return reply({error:"invalid_input"},400);
+ const {data,error}=await db.rpc("edu_icmal_panel_pilot_v1",{p_hash:hash,p_id:body.id,p_version:body.version??null,p_patch:body.patch??null});
+ if(error)return reply({error:"service_error"},500);
+ if(!data)return reply({error:"unauthorized"},401);
+ return reply(data);
+}
 if(body?.action==="snapshot_v2" || body?.action==="write_v2"){
  const write=body.action==="write_v2";
  const {data,error}=await db.rpc(write?"edu_sheet_write_v2":"edu_sheet_snapshot_v2",
