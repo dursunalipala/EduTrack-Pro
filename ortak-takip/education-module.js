@@ -82,7 +82,7 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
    return f;
   }
   function editGuardian(inOrg,id,g,relation=""){
-   const form=makeForm(g?"Veli bilgilerini düzenle":"Öğrenciye yeni veli ekle",formFields(g)+(g?'<p>Yakınlık: '+e(g.relationship)+'</p>':'<label>Yakınlık<input name="relationship" list="edu-guardian-relations" placeholder="Anne, baba veya diğer" maxlength="80" required><datalist id="edu-guardian-relations"><option value="Anne"><option value="Baba"><option value="Diğer"></datalist></label>')+'<p>Bu işlem veli portalı daveti veya ödeme yetkisi oluşturmaz.</p>',async d=>{
+   const form=makeForm(g?"Veli bilgilerini düzenle":"Öğrenciye yeni veli ekle",formFields(g)+(g?'<p>Yakınlık: '+e(g.relationship)+'</p>':'<label>Yakınlık<input name="relationship" list="edu-guardian-relations" placeholder="Anne, baba veya diğer" maxlength="80" required><datalist id="edu-guardian-relations"><option value="Anne"><option value="Baba"><option value="Diğer"></datalist></label>')+(!g?'<label><input type="checkbox" name="portal_requested" value="true"> Veli portalı erişim talebi</label><label><input type="checkbox" name="notifications_requested" value="true"> Bildirim talebi</label>':'')+'<p>Bu işlem yalnızca talep kaydeder; portal erişimi veya ödeme yetkisi vermez.</p>',async d=>{
     if(g)d.guardian_id=g.id;await rpc("save_guardian",inOrg,id,d);if(live()&&form.isConnected){toast("Veli bilgileri kaydedildi.");await openRow(id);}
    });if(!g&&relation)form.elements.relationship.value=relation;
   }
