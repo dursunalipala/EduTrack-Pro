@@ -81,10 +81,10 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
    host.scrollIntoView({block:"nearest"});
    return f;
   }
-  function editGuardian(inOrg,id,g){
+  function editGuardian(inOrg,id,g,relation=""){
    const form=makeForm(g?"Veli bilgilerini düzenle":"Öğrenciye yeni veli ekle",formFields(g)+(g?'<p>Yakınlık: '+e(g.relationship)+'</p>':'<label>Yakınlık<input name="relationship" list="edu-guardian-relations" placeholder="Anne, baba veya diğer" maxlength="80" required><datalist id="edu-guardian-relations"><option value="Anne"><option value="Baba"><option value="Diğer"></datalist></label>')+'<p>Bu işlem veli portalı daveti veya ödeme yetkisi oluşturmaz.</p>',async d=>{
     if(g)d.guardian_id=g.id;await rpc("save_guardian",inOrg,id,d);if(live()&&form.isConnected){toast("Veli bilgileri kaydedildi.");await openRow(id);}
-   });
+   });if(!g&&relation)form.elements.relationship.value=relation;
   }
   function editStudent(inOrg,record){
    const n=record?.enrollment,p=record?.student;const start=n?.status||"draft";
@@ -103,7 +103,7 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
    if(n){
     const box=document.createElement("section");box.innerHTML="<h4>Veli bağlantıları</h4>";
     for(const g of record.guardians){const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=g.first_name+" "+g.last_name+" · "+g.relationship;b.onclick=()=>editGuardian(inOrg,n.id,g);box.append(b);}
-    const add=document.createElement("button");add.type="button";add.className="btn";add.textContent="+ Yeni veli ekle";add.onclick=()=>editGuardian(inOrg,n.id,null);box.append(add);form.querySelector(".edu-grid").append(box);box.dataset.regSection="1";const tabs=form.querySelector(".edu-reg-tabs");const refresh=()=>{box.hidden=tabs.children[1].getAttribute("aria-pressed")!=="true";};new MutationObserver(refresh).observe(tabs.children[1],{attributes:true,attributeFilter:["aria-pressed"]});refresh();
+    const add=document.createElement("button");add.type="button";add.className="btn";add.textContent="+ Yeni veli ekle";for(const relation of ["Anne","Baba","Diğer"]){const button=document.createElement("button");button.type="button";button.className="btn";button.textContent="+ "+relation+" ekle";button.onclick=()=>editGuardian(inOrg,n.id,null,relation);box.append(button);}form.querySelector(".edu-grid").append(box);box.dataset.regSection="1";const tabs=form.querySelector(".edu-reg-tabs");const refresh=()=>{box.hidden=tabs.children[1].getAttribute("aria-pressed")!=="true";};new MutationObserver(refresh).observe(tabs.children[1],{attributes:true,attributeFilter:["aria-pressed"]});refresh();
    }
   }
   el("new").disabled=true;note.textContent="Kurumlar yükleniyor…";
