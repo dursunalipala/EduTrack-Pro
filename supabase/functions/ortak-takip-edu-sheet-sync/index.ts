@@ -18,10 +18,17 @@ if(body?.action==="panel_pilot_v1"){
  if(!data)return reply({error:"unauthorized"},401);
  return reply(data);
 }
-if(body?.action==="snapshot_v2" || body?.action==="write_v2"){
- const write=body.action==="write_v2";
- const {data,error}=await db.rpc(write?"edu_sheet_write_v2":"edu_sheet_snapshot_v2",
-  write?{p_hash:hash,p_items:body.items}:{p_hash:hash});
+if(body?.action==="stage_import_v3"){
+ if(typeof body.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id))return reply({error:"invalid_input"},400);
+ const {data,error}=await db.rpc("edu_sheet_stage_import_v3",{p_hash:hash,p_id:body.id,p_expected:body.expected??null,p_patch:body.patch??null});
+ if(error)return reply({error:"service_error"},500);
+ if(!data)return reply({error:"unauthorized"},401);
+ return reply(data);
+}
+// A workbook integration credential can now stage only. A verified user resolves the draft separately.
+if(body?.action==="write_v2")return reply({error:"review_required"},403);
+if(body?.action==="snapshot_v2"){
+ const {data,error}=await db.rpc("edu_sheet_snapshot_v2",{p_hash:hash});
  if(error)return reply({error:"service_error"},500);
  if(data===null)return reply({error:"unauthorized"},401);
  if(!Array.isArray(data))return reply({error:"invalid_input"},400);
