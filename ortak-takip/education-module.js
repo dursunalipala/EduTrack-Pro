@@ -174,6 +174,30 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
    const preferred=savedRegistrarOrg(uid);org.value=setup.organizations.some(o=>o.id===preferred)?preferred:"";rerun();if(ownerEntry){const close=document.createElement("button");close.type="button";close.className="btn";close.textContent="Kapat";close.onclick=()=>root.remove();root.prepend(close);if(org.value)el("new").click();}
   }catch(err){if(live())note.textContent=errorMessage(err);}
  }
+ async function openSheetImportInbox(root){
+  const box=document.createElement("section");box.className="panel";
+  box.innerHTML='<h2>İcmal aktarım kutusu</h2><p class="small muted">Google Sheets’teki tek taraflı değişiklikler burada incelemeye gelir. Onaylamadan öğrenci kaydına yazılmaz.</p><p role="status" aria-live="polite">Bekleyen taslaklar yükleniyor…</p><div data-sheet-drafts></div><div class="actions"><button type="button" class="btn" data-refresh>Yenile</button><a class="btn" href="?view=ogrenci-kayit">Öğrenci kayıt merkezine dön</a></div>';
+  root.replaceChildren(box);
+  const note=box.querySelector('[role="status"]'),list=box.querySelector("[data-sheet-drafts]"),b=box.querySelector("[data-refresh]"),uid=state.user?.id;
+  const fits=id=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id??"");
+  const render=async()=>{
+   b.disabled=true;list.replaceChildren();note.textContent="Bekleyen taslaklar yükleniyor…";
+   try{
+    const r=await sb.rpc("edu_sheet_list_import_v3",{p_workspace:WS});
+    if(!box.isConnected||state.user?.id!==uid)return;
+    if(r.error||!Array.isArray(r.data))throw Error();
+    const rows=r.data.filter(x=>fits(x.id)&&Number.isSafeInteger(x.fields)&&x.fields>0&&x.fields<=40);
+    note.textContent=rows.length?rows.length+" aktarım taslağı bekliyor.":"Bekleyen aktarım taslağı yok.";
+    for(const x of rows){
+     const btn=document.createElement("button");btn.type="button";btn.className="btn";
+     btn.textContent=(x.student_number?"Okul no "+x.student_number:"Öğrenci kaydı")+" · "+x.fields+" alanı incele";
+     btn.onclick=()=>{history.replaceState(null,"","?view=ogrenci-kayit#icmalDraft="+x.id);openReviewedSheetDraft(root,x.id);};
+     list.append(btn);
+    }
+   }catch{if(box.isConnected)note.textContent="Aktarım kutusu yüklenemedi.";}finally{if(box.isConnected)b.disabled=false;}
+  };
+  b.onclick=render;await render();
+ }
  async function openReviewedSheetDraft(root,draft){
   const section=document.createElement("section");section.className="panel";
   section.innerHTML='<h2>Sheets aktarımını incele</h2><p class="small muted">Gönderilen alanları karşılaştırın. Onaylamadan öğrenci kaydı değişmez.</p><p role="status" aria-live="polite">Taslak yükleniyor…</p><div data-draft-fields></div><div class="actions"><button type="button" class="btn primary" data-apply hidden>Bu değişiklikleri Ortak Takip’e uygula</button><a class="btn" href="?view=ogrenci-kayit">Öğrenci kayıt merkezine dön</a></div>';
@@ -212,7 +236,9 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
  }
  async function mount(){
  const root=document.getElementById("eduRoot");if(!root)return;
- const review=new URLSearchParams(location.hash.slice(1)).get("icmalDraft");
+ const importHash=new URLSearchParams(location.hash.slice(1));
+ const review=importHash.get("icmalDraft");
+ if(state.role==="owner"&&state.user?.id==="b947b258-c535-4cb1-94ea-7e8d73fade9d"&&importHash.get("icmalKutu")==="1"){await openSheetImportInbox(root);return;}
  if(state.role==="owner"&&state.user?.id==="b947b258-c535-4cb1-94ea-7e8d73fade9d"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(review??"")){await openReviewedSheetDraft(root,review);return;}
  if(state.role!=="owner"){await mountRegistrar(root);return;}
  const source=pendingSource?.user===state.user?.id?pendingSource:null;pendingSource=null;if(source)kind=source.kind;
