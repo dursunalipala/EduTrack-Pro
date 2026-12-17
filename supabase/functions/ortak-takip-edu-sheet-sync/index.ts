@@ -18,6 +18,13 @@ if(body?.action==="panel_pilot_v1"){
  if(!data)return reply({error:"unauthorized"},401);
  return reply(data);
 }
+if(body?.action==="stage_scheduled_v3"){
+ if(!Array.isArray(body.items)||body.items.length>15)return reply({error:"invalid_input"},400);
+ const {data,error}=await db.rpc("edu_sheet_stage_scheduled_v3",{p_hash:hash,p_items:body.items});
+ if(error)return reply({error:"service_error"},500);
+ if(!data)return reply({error:"unauthorized"},401);
+ return reply({counts:data});
+}
 if(body?.action==="stage_import_v3"){
  if(typeof body.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id))return reply({error:"invalid_input"},400);
  const {data,error}=await db.rpc("edu_sheet_stage_import_v3",{p_hash:hash,p_id:body.id,p_expected:body.expected??null,p_patch:body.patch??null});
