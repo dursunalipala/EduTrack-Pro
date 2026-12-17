@@ -210,7 +210,8 @@ export function createPersonRelationship({sb,WS,state,esc,requireActiveSession,o
    loading=true;status="Kayıtlar aranıyor…";draw();
    try{
     await requireActiveSession();
-    const r=await sb.rpc(narrowed?"ortak_person_relationship_lookup_narrowed":"ortak_person_relationship_lookup",narrowed?{p_workspace:WS,p_query:query,p_grade:gradeFilter?Number(gradeFilter):null,p_current:currentOnly}:{p_workspace:WS,p_query:query});
+    const searchMethod=narrowed?"ortak_person_relationship_lookup_narrowed":state.role==="manager"&&!embedded?"ortak_person_relationship_lookup_manager_icmal":"ortak_person_relationship_lookup";
+    const r=await sb.rpc(searchMethod,narrowed?{p_workspace:WS,p_query:query,p_grade:gradeFilter?Number(gradeFilter):null,p_current:currentOnly}:{p_workspace:WS,p_query:query});
     if(run!==rev||owner!==state.user?.id||!current())return;
     if(r.error)throw r.error;
     const rows=Array.isArray(r.data)?r.data:[];excess=rows.length>60;
