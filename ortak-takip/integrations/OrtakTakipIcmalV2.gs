@@ -64,6 +64,17 @@ function eduV2Header_(sheet) {
   const headers=sheet.getRange(1,1,1,44).getDisplayValues()[0].map(x=>x.trim().replace(/\s+/g," "));
   if(JSON.stringify(headers)!==JSON.stringify(EDU_V2_HEADERS))throw Error("İcmal başlıkları değişmiş, yazma durduruldu.");
 }
+// Scope is the set of unique record IDs, not the original student count.
+function eduV2AssertRoster_(items, server, previous) {
+  const roster = new Set(server.map(r => r.id));
+  const pinned = Object.keys(previous)
+    .filter(k => /^EDU_V2_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(k))
+    .map(k => k.slice(7));
+  if (items.size < 299 || items.size > 400 || server.length !== items.size ||
+      roster.size !== items.size || pinned.some(id => !roster.has(id)) ||
+      server.some(r => !items.has(r.id) || EDU_V2_FIELDS.some(k => typeof r.values?.[k] !== "string")))
+    throw Error("İki taraftaki kayıt kümesi farklı; yazma durduruldu.");
+}
 function eduV2Run_(write) {
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000)) throw Error("Başka bir eşitleme çalışıyor.");
@@ -87,9 +98,7 @@ function eduV2Run_(write) {
       items.set(id,{fields,blocked,row:startRow+j});
     }
     const server=eduV2Request_("snapshot_v2");
-    if(items.size!==299||server.length!==items.size||new Set(server.map(r=>r.id)).size!==items.size||
-       server.some(r=>!items.has(r.id)||EDU_V2_FIELDS.some(k=>typeof r.values?.[k]!=="string")))
-      throw Error("İki taraftaki kayıt kümesi farklı; yazma durduruldu.");
+    eduV2AssertRoster_(items,server,previous);
     const key=previous.EDU_V2_BASE_SALT||Utilities.getUuid()+Utilities.getUuid();
     const cache=new Map();
     const fingerprint=v=>{
