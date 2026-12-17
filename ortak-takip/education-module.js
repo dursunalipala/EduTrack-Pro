@@ -88,9 +88,9 @@ export function createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar}){
   }
   function editStudent(inOrg,record){
    const n=record?.enrollment,p=record?.student;const start=n?.status||"draft";
-   const states=start==="draft"?["draft","active"]:[start];
+   const states=start==="draft"?["draft","active"]:[start];const evening=/akşam|aksam/i.test(setup.organizations.find(o=>o.id===inOrg)?.name||"");const alternative=evening?'<label data-reg-section="0">Alternatif yakının adı soyadı<input name="alternative_contact_name" maxlength="150" value="'+e(n?.alternative_contact_name)+'"></label><label data-reg-section="0">Yakınlık<select name="alternative_contact_relationship">'+["","Anne","Baba","Çocuk","Eş","Kardeş","Diğer"].map(x=>'<option value="'+e(x)+'" '+(x===n?.alternative_contact_relationship?'selected':'')+'>'+e(x||"Seçiniz")+'</option>').join("")+'</select></label><label data-reg-section="0">Alternatif yakın telefonu<input type="tel" name="alternative_contact_phone" maxlength="40" value="'+e(n?.alternative_contact_phone)+'"></label>':"";
    const form=makeForm(n?"Öğrenci kaydını düzenle":"Yeni öğrenci kaydı",
-    '<p><strong>'+e(setup.organizations.find(o=>o.id===inOrg)?.name||"")+'</strong></p>'+formFields(p,true)+
+    '<p><strong>'+e(setup.organizations.find(o=>o.id===inOrg)?.name||"")+'</strong></p>'+formFields(p,true)+alternative+
     '<label>Eğitim yılı<select name="year_id" required '+(n?"disabled":"")+'>'+choice(setup.years,y=>y.name)+'</select></label>'+
     '<label>Sınıf / şube<select name="class_id"></select></label><label>Okul numarası<input name="student_number" maxlength="50" value="'+e(n?.student_number)+'"></label><label>Grup<input name="group_name" maxlength="100" value="'+e(n?.group_name)+'"></label>'+
     '<label>Kayıt durumu<select name="status">'+states.map(s=>'<option value="'+e(s)+'">'+e(statuses[s]||s)+'</option>').join("")+'</select></label>',
