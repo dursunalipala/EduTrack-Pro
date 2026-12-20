@@ -1,12 +1,32 @@
 export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  const types={board:"Yönetim Kurulu",partners:"Ortaklar",school_management:"Okul Yönetimi",teachers:"Öğretmenler Kurulu",department:"Zümre / Kurul",mem:"MEM Müdürler Toplantısı",other:"Diğer"};
- let rows=[],selected=null,focusRow=null,focusCertificate=null,focusInvite=false,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
+ let rows=[],selected=null,focusRow=null,focusCertificate=null,focusSection=null,focusInvite=false,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
  const statusNames={requested:"Talep Edildi",scheduled:"Planlandı",in_progress:"Devam Ediyor",minutes_pending:"Tutanak Bekleniyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
  const agendaNames={proposed:"Öneri",accepted:"Gündeme alındı",approved:"Onaylandı",rejected:"Kabul edilmedi",discussed:"Görüşüldü",deferred:"Ertelendi",done:"Tamamlandı",pending:"Bekliyor",completed:"Tamamlandı"};
  const archiveCall=(p_action,p_meeting=null)=>sb.rpc("meeting_archive_v1",{p_action,p_meeting});
  const decisionNames={draft:"Taslak",approved:"Onaylandı",in_progress:"Devam Ediyor",awaiting_review:"Kontrol Bekliyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
  const canManage=()=>["owner","manager"].includes(state.role);
  const invitePath=id=>"/?view=toplanti-davet&meeting="+encodeURIComponent(id);
+ const shareDrafts=new Map();
+ const shareModes={
+  invite:["Toplantı daveti","Sizi toplantıya davet ediyoruz. Katılım durumunuzu bağlantıdan bildirebilir misiniz?"],
+  rsvp_reminder:["Katılım hatırlatması","Davet yanıtınız henüz ulaşmadı. Katılıp katılamayacağınızı bağlantıdan bildirebilir misiniz?"],
+  agenda:["Gündem paylaşımı","Toplantı gündemi Ortak Takip’te. Görüşülecek maddeleri bağlantıdan inceleyebilirsiniz."],
+  schedule:["Güncel tarih / yer bilgisi","Toplantının güncel tarih ve yer bilgisi aşağıda. Lütfen takviminizi kontrol edin."],
+  cancel:["Toplantı iptali","Bu toplantı iptal edilmiştir."],
+  decision_review:["Karar taslağı onay hatırlatması","Görüşe açık karar taslağını inceleyip onayınızı, düzenleme önerinizi veya itirazınızı iletebilirsiniz."],
+  minutes_review:["Tutanak onay hatırlatması","Oylamaya açık tutanak sürümünü inceleyip yanıtınızı Ortak Takip’ten verebilir misiniz?"],
+  revision:["Düzenleme / itiraz takibi","Düzenleme ve itiraz takibi için toplantı kaydını inceleyebilirsiniz."],
+  final:["Onaylı tutanağı paylaş","Nihai onaylı toplantı tutanağını yetkili Ortak Takip hesabınızla açabilirsiniz."],
+  follow_up:["Karar ve iş takibi","Toplantı kararlarını ve varsa kayıtlı hedef tarihleri bağlantıdan kontrol edebilirsiniz."],
+  custom:["Özel mesaj",""]
+ };
+ const sectionTargets={agenda:"meetingAgenda",decisions:"meetingDecisions",minutes:"meetingMinutes"};
+ function sharePath(id,route,cert){
+  if(route==="rsvp")return invitePath(id);
+  if(route==="certificate"&&validMeetingId(cert))return "/?view=tutanak&meeting="+encodeURIComponent(id)+"&belge="+encodeURIComponent(cert);
+  return "/?view=toplanti-paylasim&meeting="+encodeURIComponent(id)+(sectionTargets[route]?"&bolum="+encodeURIComponent(route):"");
+ }
  const validMeetingId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||"");
  const e=x=>esc(String(x??""));
  const fmt=x=>x?new Date(x).toLocaleString("tr-TR",{dateStyle:"medium",timeStyle:"short"}):"Tarih belirlenmedi";
@@ -68,7 +88,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    const {error}=await sb.from("meetings").insert(record);if(error){toast("Toplantı kaydedilemedi: "+error.message);return}toast("Toplantı talebi kaydedildi");selected=null;await refresh();
   };
  }
- async function openDetail(id){focusInvite=false;focusCertificate=null;selected=id;jumpToDetail=true;paint()}
+ async function openDetail(id){focusInvite=false;focusCertificate=null;focusSection=null;selected=id;jumpToDetail=true;paint()}
  async function loadDetail(id){
   const el=document.getElementById("meetingDetail");if(!el)return;
   const [ag,de,di]=await Promise.all([sb.from("meeting_agenda").select("id,title,status").eq("meeting_id",id).order("sort_order"),sb.from("meeting_decisions").select("id,decision_text,status,due_date").eq("meeting_id",id),sb.from("meeting_directives").select("id,directive_text,status,due_date").eq("meeting_id",id)]);
@@ -84,7 +104,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    '<section class="meeting-minutes" id="meetingDecisions"><h4>Kararlar</h4>'+(de.data?.length?'<ul class="meeting-items">'+items(de.data,"decision_text",decisionNames,"decision")+'</ul>':'<p>Henüz karar kaydı yok.</p>')+(canManage()?'<form id="meetingDecisionForm"><label>Yeni karar taslağı<textarea name="decision_text" required minlength="3" rows="2"></textarea></label><label>Son tarih<input name="due_date" type="date"></label><button class="btn primary">Karar taslağını kaydet</button></form>':'')+'</section>'+
    '<details class="meeting-minutes"><summary>MEM talimatları'+(di.data?.length?' · '+di.data.length:'')+'</summary>'+(di.data?.length?'<ul class="meeting-items">'+items(di.data,"directive_text",decisionNames)+'</ul>':'<p>Talimat kaydı yok.</p>')+'</details>';
   el.querySelectorAll("[data-meeting-jump]").forEach(button=>button.onclick=()=>{const target=document.getElementById(button.dataset.meetingJump);if(target?.tagName==="DETAILS")target.open=true;target?.scrollIntoView({block:"start"});});
-  if(jumpToDetail){jumpToDetail=false;el.scrollIntoView({block:"start"});el.querySelector("#meetingDetailTitle")?.focus({preventScroll:true});}
+  if(jumpToDetail){jumpToDetail=false;const target=sectionTargets[focusSection]&&el.querySelector("#"+sectionTargets[focusSection]);(target||el).scrollIntoView({block:"start"});if(!target)el.querySelector("#meetingDetailTitle")?.focus({preventScroll:true});}
   el.querySelectorAll("[data-revise-id]").forEach(button=>button.onclick=()=>{
    const kind=button.dataset.reviseKind;
    const item=(kind==="agenda"?ag.data:de.data)?.find(x=>x.id===button.dataset.reviseId);
@@ -92,44 +112,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   });
    collaboration(id,el,de.data||[],currentMeeting).catch(()=>{if(selected===id)toast("Katılımcı ve karar bilgileri yüklenemedi.");});
   minutesReview(id,el).catch(()=>{if(selected===id)toast("Tutanak bilgileri yüklenemedi.");});
-  if(currentMeeting){
-   const share=document.createElement("section");share.className="meeting-share";share.id="meetingShare";
-   share.innerHTML='<h4>Bildirim ve paylaşım</h4><p class="meeting-muted">E-posta ve WhatsApp bağlantıları mesaj taslağını açar. Gönderme işlemini siz onaylarsınız.</p><div class="meeting-actions"><button type="button" class="btn sm" data-share="whatsapp">WhatsApp</button><button type="button" class="btn sm" data-share="email">E-posta</button><button type="button" class="btn sm" data-share="copy">Metni kopyala</button></div>'+
-    (state.role==="owner"?'<form id="meetingNotifyForm"><label>Uygulama içi bildirim alıcısı<select name="recipient_id" required><option value="">Alıcı seçin</option></select></label><button class="btn primary" type="submit">Bildirim gönder</button></form>':'');
-   el.append(share);
-   const msg=['Ortak Takip | Toplantı: '+currentMeeting.title,'Tür: '+(types[currentMeeting.type]||currentMeeting.type),'Tarih: '+fmt(currentMeeting.starts_at),'Yer: '+(currentMeeting.location||'Belirtilmedi'),'Durum: '+(statusNames[currentMeeting.status]||currentMeeting.status),['requested','scheduled'].includes(currentMeeting.status)?'Davet yanıtı: '+new URL(invitePath(id),location.origin).href:'',currentMeeting.meeting_url?'Toplantı görüşme bağlantısı: '+currentMeeting.meeting_url:''].filter(Boolean).join("\n");
-   share.querySelectorAll("[data-share]").forEach(button=>button.onclick=async()=>{
-    const kind=button.dataset.share;
-    if(kind==="whatsapp")window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank","noopener,noreferrer");
-    else if(kind==="email")window.location.href="mailto:?subject="+encodeURIComponent("Toplantı: "+currentMeeting.title)+"&body="+encodeURIComponent(msg);
-    else try{await navigator.clipboard.writeText(msg);toast("Toplantı metni kopyalandı")}catch{toast("Kopyalama desteklenmiyor")}
-   });
-   const notifyForm=share.querySelector("#meetingNotifyForm");
-   if(notifyForm){
-    const {data:members,error:membersError}=await sb.from("workspace_members").select("user_id,role").eq("workspace_id",WS).eq("is_active",true);
-    if(!document.contains(notifyForm)||selected!==id)return;
-    if(membersError){toast("Alıcı listesi yüklenemedi: "+membersError.message)}
-    else {
-     const ids=[...new Set((members||[]).map(m=>m.user_id).filter(Boolean))];
-     if(ids.length){
-      const {data:profiles}=await sb.from("profiles").select("id,full_name").in("id",ids);
-      const names=Object.fromEntries((profiles||[]).map(p=>[p.id,p.full_name]));
-      const select=notifyForm.querySelector("select");
-      ids.forEach(uid=>{const option=document.createElement("option");option.value=uid;option.textContent=names[uid]||"Üye ("+uid.slice(0,8)+")";select.append(option)});
-     }
-    }
-    notifyForm.onsubmit=async ev=>{
-     ev.preventDefault();const button=notifyForm.querySelector("button");button.disabled=true;
-     const recipient_id=new FormData(notifyForm).get("recipient_id");
-     const batch_id=crypto.randomUUID();
-     const payload={body:msg.slice(0,1500),sender_id:state.user.id,batch_id,meeting_id:id};
-     const {error}=await sb.from("user_notifications").insert({workspace_id:WS,recipient_id,kind:"admin_message",title:("Toplantı: "+currentMeeting.title).slice(0,120),payload});
-     button.disabled=false;
-     if(error){toast("Bildirim gönderilemedi: "+error.message);return}
-     toast("Uygulama içi bildirim oluşturuldu");
-    };
-   }
-  }
+  if(currentMeeting&&canManage())renderShareComposer(id,el,currentMeeting).catch(()=>{if(el.isConnected&&selected===id)toast("Paylaşım alanı yüklenemedi.");});
   const meeting=rows.find(x=>x.id===id);
   if(meeting&&typeof onAskAI==="function"){
    const aiBtn=document.createElement("button");aiBtn.type="button";aiBtn.className="btn sm";aiBtn.textContent="✦ Yapay Zekâ ile Toplantıyı Değerlendir";
@@ -180,6 +163,79 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   el.querySelector("#meetingAgendaForm").onsubmit=async ev=>{ev.preventDefault();const title=new FormData(ev.target).get("title");const {error}=await sb.from("meeting_agenda").insert({meeting_id:id,proposed_by:state.user.id,title:String(title).trim()});if(error)toast(error.message);else{toast("Gündem önerisi eklendi");loadDetail(id)}};
  }
 
+ async function renderShareComposer(id,host,m){
+  const panel=document.createElement("section");panel.className="meeting-share";panel.id="meetingShare";
+  panel.innerHTML='<h4>Bildirim ve paylaşım</h4><p role="status">Paylaşım seçenekleri yükleniyor…</p>';host.append(panel);
+  const active=()=>panel.isConnected&&selected===id;
+  const rpc=(p_action,p_data={})=>sb.rpc("meeting_share_v1",{p_meeting:id,p_action,p_data});
+  const result=await settle(()=>rpc("read"),8000,{error:true});
+  if(!active())return;
+  if(result.error){panel.querySelector("p").textContent="Paylaşım seçenekleri yüklenemedi veya bu toplantıyı paylaşma yetkiniz yok.";return}
+  const options=result.data?.templates||{},certificate=result.data?.certificate;
+  if(!Object.keys(options).length){panel.querySelector("p").textContent="Bu toplantı için paylaşım seçeneği yok.";return}
+  panel.innerHTML='<h4>Bildirim ve paylaşım</h4><p class="meeting-muted">Bir senaryo seçin, mesajı düzenleyin, sonra paylaşım yolunu belirleyin. Taslaklar kendiliğinden gönderilmez.</p>'+
+   '<div class="meeting-share-fields"><label>Mesaj senaryosu<select data-share-mode aria-describedby="meetingShareHint"></select></label><p id="meetingShareHint" class="meeting-muted"></p>'+
+   '<label>Başlık<input data-share-subject maxlength="120"></label><label>Mesaj önizlemesi<textarea data-share-body rows="6" maxlength="1600"></textarea></label>'+
+   '<p class="meeting-muted">Uygun toplantı bağlantısı mesaja otomatik eklenir. Taslak ve belge bağlantıları yalnızca yetkili hesaplarda açılır.</p></div>'+
+   '<div class="meeting-actions"><button type="button" class="btn sm" data-share-out="whatsapp">WhatsApp</button><button type="button" class="btn sm" data-share-out="email">E-posta</button><button type="button" class="btn sm" data-share-out="copy">Mesajı kopyala</button><button type="button" class="btn sm" data-share-out="link">Bağlantıyı kopyala</button></div>'+
+   '<form data-share-send><label>Uygulama içi bildirim alıcısı<select data-share-recipient required></select></label><button type="submit" class="btn primary">Bildirimi gönder</button></form><p role="status" aria-live="polite" data-share-status></p>';
+  const pick=k=>panel.querySelector("[data-share-"+k+"]");
+  const mode=pick("mode"),subject=pick("subject"),body=pick("body"),recipient=pick("recipient"),form=pick("send"),send=form.querySelector("button"),status=pick("status");
+  const draft=shareDrafts.get(id)||{mode:null,entries:{}};shareDrafts.set(id,draft);
+  if(shareDrafts.size>25)shareDrafts.delete(shareDrafts.keys().next().value);
+  for(const [k,[label]] of Object.entries(shareModes)){
+   if(!options[k])continue;
+   const it=new Option(label+(options[k].available?"":" · Bu durumda kapalı"),k);it.disabled=!options[k].available;mode.add(it);
+  }
+  const valid=k=>!!options[k]?.available;
+  const defaultMode=valid(draft.mode)?draft.mode:valid("invite")?"invite":valid("minutes_review")?"minutes_review":valid("final")?"final":valid("cancel")?"cancel":"custom";
+  let sending=false;
+  const sync=()=>{send.disabled=sending||!recipient.value||subject.value.trim().length<3||body.value.trim().length<3||!valid(mode.value);};
+  const preserve=()=>{draft.mode=mode.value;draft.entries[mode.value]={subject:subject.value,body:body.value};sync();};
+  const refresh=()=>{
+   const k=mode.value, group=options[k], preset=shareModes[k];if(!preset||!group)return;
+   const lines=[preset[1]];
+   if(["invite","rsvp_reminder","agenda","schedule"].includes(k)){
+    if(m.starts_at)lines.push("Tarih: "+fmt(m.starts_at));
+    if(m.location)lines.push("Yer: "+m.location);
+   }
+   const saved=draft.entries[k];
+   subject.value=saved?.subject??(preset[0]+" | "+m.title).slice(0,120);
+   body.value=saved?.body??lines.filter(Boolean).join("\n\n").slice(0,1600);
+   recipient.replaceChildren(new Option(group.recipients.length?"Alıcı seçin":"Uygun alıcı yok",""));
+   for(const p of group.recipients)recipient.add(new Option(p.name,p.id));
+   recipient.disabled=!group.recipients.length;
+   panel.querySelector("#meetingShareHint").textContent=
+    k==="invite"?"Önce Davet / Yoklama bölümünden kişiyi davet edin. Bu panel davet kaydı oluşturmaz.":
+    ["decision_review","minutes_review"].includes(k)?"Hatırlatma yalnızca oylamaya katılmaya yetkili ve henüz yanıt vermemiş kişilere gider. Bu panel oylama başlatmaz.":
+    k==="final"?"Yalnızca kesinleşmiş ve doğrulanabilir belge için paylaşım bağlantısı eklenir.":
+    "Uygulama içi gönderimde yalnızca bu senaryo için uygun toplantı katılımcıları listelenir.";
+   draft.mode=k;status.textContent="";sync();
+  };
+  mode.value=defaultMode;refresh();mode.onchange=refresh;subject.oninput=preserve;body.oninput=preserve;recipient.onchange=sync;
+  const link=()=>new URL(sharePath(id,options[mode.value].route,certificate),location.origin).href;
+  const copy=async text=>{try{await navigator.clipboard.writeText(text);status.textContent="Kopyalandı.";}catch{
+   const field=document.createElement("textarea");field.readOnly=true;field.setAttribute("aria-label","Kopyalanacak içerik");field.value=text;panel.append(field);field.focus();field.select();status.textContent="Seçili içeriği el ile kopyalayabilirsiniz.";
+  }};
+  panel.querySelectorAll("[data-share-out]").forEach(button=>button.onclick=()=>{
+   if(!valid(mode.value))return;
+   const href=link(),text=body.value.trim()+"\n\n"+href, full=subject.value.trim()+"\n\n"+text;
+   if(button.dataset.shareOut==="whatsapp")window.open("https://wa.me/?text="+encodeURIComponent(full),"_blank","noopener,noreferrer");
+   else if(button.dataset.shareOut==="email")location.href="mailto:?subject="+encodeURIComponent(subject.value.trim())+"&body="+encodeURIComponent(text);
+   else void copy(button.dataset.shareOut==="link"?href:full);
+  });
+  form.onsubmit=async event=>{
+   event.preventDefault();if(send.disabled||!active())return;
+   const name=recipient.selectedOptions[0]?.textContent||"seçili alıcı";
+   if(!confirm("“"+subject.value.trim()+"” bildirimi "+name+" adlı alıcıya şimdi gönderilsin mi?"))return;
+   sending=true;sync();status.textContent="Gönderiliyor…";
+   try{
+    const sent=await rpc("send",{scenario:mode.value,recipient:recipient.value,subject:subject.value.trim(),body:body.value.trim()});
+    if(active())status.textContent=sent.error?(sent.error.message||"Bildirim gönderilemedi."):(sent.data?.duplicate?"Bu bildirim zaten gönderildi.":"Bildirim gönderildi.");
+   }catch{if(active())status.textContent="Bildirim gönderilemedi.";}
+   finally{sending=false;if(active())sync();}
+  };
+ }
  function editMeetingItem(id,kind,item,button,host){
   if(button.hidden||selected!==id)return;
   host.querySelector(".meeting-item-edit")?.remove();
@@ -214,6 +270,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  async function minutesReview(id,host){
   const panel=document.createElement("section");panel.className="meeting-minutes";panel.id="meetingMinutes";
   panel.innerHTML='<h4>Toplantı tutanağı</h4><p role="status">Yükleniyor…</p>';host.append(panel);
+  if(focusSection==="minutes")panel.scrollIntoView({block:"start"});
   const active=()=>panel.isConnected&&selected===id;
   const rpc=(action,p_data={})=>sb.rpc("meeting_minutes_review_v1",{p_meeting:id,p_action:action,p_data});
   const loaded=await rpc("read");
@@ -483,7 +540,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   const uid=state.user?.id;
   const {data,error}=await settle(()=>sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).eq("id",id).maybeSingle(),8000,{error:true});
   if(error||!data||!uid||state.user?.id!==uid||!document.getElementById("meetingRoot"))return false;
-  focusInvite=true;focusCertificate=null;focusRow=data;selected=id;jumpToDetail=true;
+  focusInvite=true;focusCertificate=null;focusSection=null;focusRow=data;selected=id;jumpToDetail=true;
   rows=[data,...rows.filter(x=>x.id!==id)];paint();return true;
  }
  async function loadInvite(id){
@@ -520,11 +577,11 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    finally{if(active())controls.forEach(z=>z.disabled=false);}
   };
  }
- async function openNotification(id,certificate=null){
+ async function openNotification(id,certificate=null,section=null){
   if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id||""))return false;
   const {data,error}=await sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).eq("id",id).maybeSingle();
   if(error||!data||!document.getElementById("meetingRoot"))return false;
-  focusInvite=false;focusCertificate=certificate;focusRow=data;if(!rows.some(x=>x.id===id))rows.unshift(data);
+  focusInvite=false;focusCertificate=certificate;focusSection=Object.hasOwn(sectionTargets,section)?section:null;focusRow=data;if(!rows.some(x=>x.id===id))rows.unshift(data);
   selected=id;jumpToDetail=true;paint();return true;
  }
  return {view,mount:refresh,openNotification,openInvite};

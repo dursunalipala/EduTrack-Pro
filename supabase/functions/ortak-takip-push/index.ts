@@ -56,19 +56,26 @@ async function deliver(){
      "due_changed":"Görev tarihi değişti","due_soon":"Görev tarihi yaklaşıyor",
      "overdue":"Görev gecikti","submitted":"Görev kontrolünüzü bekliyor",
      "approved":"Görev onaylandı","completed":"Görev tamamlandı",
-     "returned":"Düzeltme istendi","meeting_invite":"Toplantı daveti","appointment_overdue":"Geciken randevu","test_push":"Bildirim testi"}[row.kind]||"Ortak Takip bildirimi";
+     "returned":"Düzeltme istendi","meeting_invite":"Toplantı daveti","meeting_shared_update":"Toplantı bildirimi","appointment_overdue":"Geciken randevu","test_push":"Bildirim testi"}[row.kind]||"Ortak Takip bildirimi";
     const message={title:"Ortak Takip · "+text,
-     body:row.kind==="meeting_invite"?"Katılım durumunuzu bildirmek için daveti açın.":row.kind==="test_push"?"Telefon bildirimleriniz çalışıyor.":String(row.title||"Görev").slice(0,130),
+     body:row.kind==="meeting_shared_update"?"Toplantı mesajını görmek için bildirimi açın.":row.kind==="meeting_invite"?"Katılım durumunuzu bildirmek için daveti açın.":row.kind==="test_push"?"Telefon bildirimleriniz çalışıyor.":String(row.title||"Görev").slice(0,130),
      url:row.task_id?"/?task="+encodeURIComponent(row.task_id):"/",
      id:row.notification_id};
+    if(row.kind==="meeting_shared_update"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(row.notification_id||"")){
+     message.url="/?view=toplanti-bildirim&bildirim="+encodeURIComponent(row.notification_id);
+    }
     if(row.kind==="meeting_invite"){
      try{
-      const notifications=await db("/rest/v1/user_notifications?select=payload&id=eq."+encodeURIComponent(row.notification_id)+"&kind=eq.meeting_invite");
-      const meeting=notifications?.[0]?.payload?.meeting_id;
-      if(typeof meeting==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(meeting)){
-       message.url="/?view=toplanti-davet&meeting="+encodeURIComponent(meeting);
+      const notifications=await db("/rest/v1/user_notifications?select=payload&id=eq."+encodeURIComponent(row.notification_id)+"&kind=eq."+row.kind);
+      const payload=notifications?.[0]?.payload||{},meeting=payload.meeting_id;
+      const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+      if(typeof meeting==="string"&&uuid.test(meeting)){
+       const enc=encodeURIComponent(meeting),route=row.kind==="meeting_invite"?"rsvp":payload.route;
+       if(route==="rsvp")message.url="/?view=toplanti-davet&meeting="+enc;
+       else if(route==="certificate"&&typeof payload.certificate_id==="string"&&uuid.test(payload.certificate_id))message.url="/?view=tutanak&meeting="+enc+"&belge="+encodeURIComponent(payload.certificate_id);
+       else message.url="/?view=toplanti-paylasim&meeting="+enc+(["agenda","decisions","minutes"].includes(route)?"&bolum="+route:"");
       }
-     }catch{/* Keep the existing notification delivery behavior if the link cannot be resolved. */}
+     }catch{/* Keep normal delivery if an old or inaccessible notification has no route. */}
     }
     const ok=await sendPushNotification({endpoint:row.endpoint,
      keys:{p256dh:row.p256dh,auth:row.auth_key}},message,{
