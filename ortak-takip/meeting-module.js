@@ -1,6 +1,6 @@
 export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  const types={board:"Yönetim Kurulu",partners:"Ortaklar",school_management:"Okul Yönetimi",teachers:"Öğretmenler Kurulu",department:"Zümre / Kurul",mem:"MEM Müdürler Toplantısı",other:"Diğer"};
- let rows=[],selected=null,focusRow=null,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
+ let rows=[],selected=null,focusRow=null,focusCertificate=null,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
  const statusNames={requested:"Talep Edildi",scheduled:"Planlandı",in_progress:"Devam Ediyor",minutes_pending:"Tutanak Bekleniyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
  const agendaNames={proposed:"Öneri",accepted:"Gündeme alındı",approved:"Onaylandı",rejected:"Kabul edilmedi",discussed:"Görüşüldü",deferred:"Ertelendi",done:"Tamamlandı",pending:"Bekliyor",completed:"Tamamlandı"};
  const archiveCall=(p_action,p_meeting=null)=>sb.rpc("meeting_archive_v1",{p_action,p_meeting});
@@ -66,7 +66,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    const {error}=await sb.from("meetings").insert(record);if(error){toast("Toplantı kaydedilemedi: "+error.message);return}toast("Toplantı talebi kaydedildi");selected=null;await refresh();
   };
  }
- async function openDetail(id){selected=id;jumpToDetail=true;paint()}
+ async function openDetail(id){focusCertificate=null;selected=id;jumpToDetail=true;paint()}
  async function loadDetail(id){
   const el=document.getElementById("meetingDetail");if(!el)return;
   const [ag,de,di]=await Promise.all([sb.from("meeting_agenda").select("id,title,status").eq("meeting_id",id).order("sort_order"),sb.from("meeting_decisions").select("id,decision_text,status,due_date").eq("meeting_id",id),sb.from("meeting_directives").select("id,directive_text,status,due_date").eq("meeting_id",id)]);
@@ -195,6 +195,12 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
      (model.manage?'<ul>'+review.votes.map(z=>'<li>'+e(z.name)+': '+e(labels[z.choice]||z.choice)+(z.note?' · '+e(z.note):'')+'</li>').join("")+'</ul>':'')+
      (mine&&review.status==="open"?'<p>Yanıtınız: '+e(labels[mine.choice])+'</p><label>Düzenleme önerisi veya itiraz gerekçesi<textarea data-min-note rows="3" maxlength="4000">'+e(mine.note||"")+'</textarea></label><div class="meeting-actions"><button type="button" class="btn" data-min-vote="approve">Onaylıyorum</button><button type="button" class="btn" data-min-vote="change">Düzenleme öner</button><button type="button" class="btn" data-min-vote="oppose">İtiraz et</button></div>':'')+
      (canEdit?'<div class="meeting-actions"><button class="btn primary" type="button" data-min-final '+(!model.ready||!model.rosterMatches||review.total<2||review.approved!==review.total?'disabled':'')+'>Tutanağı kesinleştir</button></div>':'')+'</div>':''));
+  if(isFinal&&!model.legacy){
+   const linked=focusCertificate;
+   renderCertificate(id,panel,linked).catch(()=>{if(active())toast("Belge doğrulaması tamamlanamadı.");});
+  }else if(focusCertificate){
+   panel.innerHTML='<h4>Belge doğrulama</h4><p role="status">Kesinleşmiş belge bulunamadı veya erişim yetkiniz yok.</p>';
+  }
   const minutesForm=panel.querySelector("#meetingMinutesForm"), source=minutesForm?.elements.namedItem("draft_text");
   const publish=panel.querySelector("[data-min-publish]"), final=panel.querySelector("[data-min-final]");
   let working=false;
@@ -290,6 +296,54 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
     };
    }
  }
+ async function renderCertificate(id,panel,linked){
+  const section=document.createElement("section");section.className="meeting-certificate";
+  section.innerHTML='<h4>Dijital onay belgesi</h4><p role="status">Belge doğrulanıyor…</p>';
+  if(linked){panel.replaceChildren(section);panel.scrollIntoView({block:"start"});}else panel.insertBefore(section,panel.children[1]||null);
+  const result=await settle(()=>sb.rpc("meeting_minutes_certificate_v1",{p_meeting:id,p_certificate:linked||null}),8000,{error:true});
+  if(!section.isConnected||selected!==id)return;
+  const c=result.data;
+  if(result.error||!c||c.kind!=="in_app_approval"){
+   section.querySelector("p").textContent=result.error?"Belge doğrulanamadı. Toplantıyı tekrar açın.":linked?"Belge bulunamadı veya erişim yetkiniz yok.":"Bu hesap için paylaşılabilir bir onay belgesi yok.";
+   return;
+  }
+  const url=new URL("/",location.origin);
+  url.searchParams.set("view","tutanak");url.searchParams.set("meeting",id);url.searchParams.set("belge",c.id);
+  const stamp=value=>value?new Date(value).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul",dateStyle:"medium",timeStyle:"short"})+" (TSİ)":"Belirtilmedi";
+  const attestations=c.signatures.map(a=>'<li><strong>'+e(a.name)+'</strong><span>Onay: '+e(stamp(a.approvedAt))+'</span><small>Onay kimliği: '+e(a.id)+'</small></li>').join("");
+  const doc='<div class="meeting-cert-head"><strong>'+e(c.issuer)+'</strong><h2>Toplantı Tutanağı</h2><p>'+e(c.title)+'</p></div>'+
+   '<div class="meeting-cert-meta"><p><strong>Belge kimliği:</strong> '+e(c.id)+'</p><p><strong>Sürüm:</strong> '+e(c.version)+'</p><p><strong>Toplantı:</strong> '+e(stamp(c.meetingAt))+'</p><p><strong>Kesinleştiren:</strong> '+e(c.finalName)+' · '+e(stamp(c.finalAt))+'</p></div>'+
+   '<h3>Katılımcı onayları</h3><ul class="meeting-cert-signers">'+attestations+'</ul>'+
+   '<p class="meeting-cert-note">Onaylar Ortak Takip hesapları üzerinden kaydedilmiştir. Bu belge güvenli elektronik imza veya ıslak imza yerine geçmez.</p>';
+  section.innerHTML='<h4>Dijital onay belgesi</h4><p role="status" class="meeting-cert-status">Ortak Takip’te doğrulandı · '+e(c.signatures.length)+' katılımcı onayı</p>'+doc+
+   (linked?'<h3>Onaylanan tutanak</h3><p class="meeting-minute-text">'+e(c.text)+'</p>':'')+
+   '<div class="meeting-actions"><button type="button" class="btn primary" data-certificate-share>Paylaş</button><button type="button" class="btn" data-certificate-copy>Bağlantıyı kopyala</button><button type="button" class="btn" data-certificate-print>Yazdır / PDF kaydet</button></div>'+
+   '<p class="meeting-muted">Bağlantı sadece yetkili Ortak Takip hesaplarında açılır. PDF bir dosya olarak dışarı aktarılabilir; yalnızca yetkili kişilere iletin.</p>';
+  const status=section.querySelector("[role=status]");
+  const showLink=()=>{
+   const input=document.createElement("input");input.readOnly=true;input.setAttribute("aria-label","Belge bağlantısı");input.value=url.href;
+   section.append(input);input.focus();input.select();status.textContent="Bağlantıyı seçip kopyalayabilirsiniz.";
+  };
+  const copy=async()=>{try{await navigator.clipboard.writeText(url.href);status.textContent="Belge bağlantısı kopyalandı.";}catch{showLink();}};
+  section.querySelector("[data-certificate-copy]").onclick=copy;
+  section.querySelector("[data-certificate-share]").onclick=async()=>{
+   if(!navigator.share){await copy();return;}
+   try{await navigator.share({title:"Ortak Takip | Onaylı toplantı tutanağı",url:url.href});}
+   catch(err){if(err?.name!=="AbortError")await copy();}
+  };
+  section.querySelector("[data-certificate-print]").onclick=()=>{
+   if(document.body.classList.contains("meeting-printing"))return;
+   const printable=document.createElement("article");printable.className="meeting-print-sheet";
+   printable.innerHTML=doc+'<h3>Onaylanan tutanak</h3><p class="meeting-minute-text">'+e(c.text)+'</p>'+
+    '<p class="meeting-cert-note">Belgeyi doğrulamak için (yetkili giriş gerekir):<br><a href="'+e(url.href)+'">'+e(url.href)+'</a></p>';
+   document.body.append(printable);document.body.classList.add("meeting-printing");
+   const cleanup=()=>{document.body.classList.remove("meeting-printing");printable.remove();window.removeEventListener("afterprint",cleanup);};
+   window.addEventListener("afterprint",cleanup,{once:true});
+   try{window.print();}catch{cleanup();status.textContent="Yazdırma başlatılamadı. Bağlantıyı kullanabilirsiniz.";}
+   setTimeout(cleanup,120000);
+  };
+  if(linked)panel.scrollIntoView({block:"start"});
+ }
   async function collaboration(id,host,decisions,people){
    const panel=document.createElement("section");panel.className="meeting-minutes";panel.id="meetingCollaboration";
    panel.innerHTML='<h4>Davet, yoklama ve karar onayları</h4><p role="status">Yükleniyor…</p>';host.append(panel);
@@ -380,11 +434,11 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    }
   }
 
- async function openNotification(id){
+ async function openNotification(id,certificate=null){
   if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id||""))return false;
   const {data,error}=await sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).eq("id",id).maybeSingle();
   if(error||!data||!document.getElementById("meetingRoot"))return false;
-  focusRow=data;if(!rows.some(x=>x.id===id))rows.unshift(data);
+  focusCertificate=certificate;focusRow=data;if(!rows.some(x=>x.id===id))rows.unshift(data);
   selected=id;jumpToDetail=true;paint();return true;
  }
  return {view,mount:refresh,openNotification};
