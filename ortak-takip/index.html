@@ -881,7 +881,7 @@ import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
 import {createEducationModule} from "./education-module.js?v=20261217-icmal-inbox-1";
-import {createMeetingModule} from "./meeting-module.js?v=20261220-collaboration1";
+import {createMeetingModule} from "./meeting-module.js?v=20261220-minutes-review1";
 import {readMebCalendar} from "./meb-calendar-reader.js";
 const URL="https://gnwliizxuryfnpqrynym.supabase.co",KEY="sb_publishable_nNQjagytmTUtlvUL6MYOmw_UQJANk3C";
 // Earlier builds kept the session in localStorage. Clear only that legacy token;
@@ -1254,7 +1254,7 @@ const notificationTitles={
  guardian_communication:"Veli iletişimi",
  assignment:"Yeni görev atandı",transfer:"Görev ataması değişti",
  due_changed:"Görev tarihi değişti",due_soon:"Görev tarihi yaklaşıyor",
- overdue:"Görev gecikti",appointment_overdue:"Geciken randevu / veli takibi",meeting_invite:"Toplantı daveti",meeting_decision_review:"Karar taslağı",admin_message:"Admin mesajı",staff_encouragement:"Teşvik ve Destek Mesajı",submitted:"Görev kontrolünüzü bekliyor",
+ overdue:"Görev gecikti",appointment_overdue:"Geciken randevu / veli takibi",meeting_invite:"Toplantı daveti",meeting_decision_review:"Karar taslağı",meeting_minutes_review:"Tutanak taslağı",admin_message:"Admin mesajı",staff_encouragement:"Teşvik ve Destek Mesajı",submitted:"Görev kontrolünüzü bekliyor",
  approved:"Görev onaylandı",completed:"Görev tamamlandı",
  returned:"Görev düzeltme için geri gönderildi"
 };
@@ -1272,7 +1272,7 @@ const unreadNotificationCount=()=>inboxUnreadTotal;
 const notifyTaskTitle=n=>n.title||"Görev bildirimi";
 function inboxRoute(n){
  const p=n.payload||{},valid=v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
- if(["meeting_invite","meeting_decision_review"].includes(n.kind)&&valid(p.meeting_id))return "meeting";
+ if(["meeting_invite","meeting_decision_review","meeting_minutes_review"].includes(n.kind)&&valid(p.meeting_id))return "meeting";
  if(n.kind==="guardian_communication"&&valid(p.thread_id))return "guardian";
  if(n.kind==="general"&&p.module==="hr"&&(valid(p.candidate_id)||valid(p.opening_id)))return "hr";
  if(n.kind==="appointment_overdue"&&p.appointment_id)return "appointment";
