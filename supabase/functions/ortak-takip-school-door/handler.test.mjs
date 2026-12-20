@@ -4,7 +4,7 @@ import {createHmac,createHash} from "node:crypto";
 import {createDoorHandler,tuyaHeaders} from "./handler.mjs";
 const owner="b947b258-c535-4cb1-94ea-7e8d73fade9d", key="12345678-9abc-4def-9999-123456789abc";
 const env={SUPABASE_URL:"https://auth.invalid",SUPABASE_ANON_KEY:"anon",SUPABASE_SERVICE_ROLE_KEY:"service",ELIT_DOOR_OWNER_ID:owner,
- ELIT_DOOR_TUYA_CLIENT:"synthetic-client",ELIT_DOOR_TUYA_SECRET:"synthetic-secret",ELIT_DOOR_TUYA_DEVICE:"synthetic-door",ELIT_DOOR_TUYA_SWITCH_CODE:"switch_1",ELIT_DOOR_TUYA_TRIGGER_VALUE:"true",ELIT_DOOR_CONTROL_MODE:"verified_native_single_trigger",ELIT_DOOR_CONTROL_ENABLED:"true"};
+ ELIT_DOOR_TUYA_CLIENT:"synthetic-client",ELIT_DOOR_TUYA_SECRET:"synthetic-secret",ELIT_DOOR_TUYA_DEVICE:"synthetic-door",ELIT_DOOR_TUYA_SWITCH_CODE:"switch_1",ELIT_DOOR_TUYA_TRIGGER_VALUE:"true",ELIT_DOOR_TUYA_EXPECTED_INCHING:"AQAB",ELIT_DOOR_CONTROL_MODE:"verified_native_single_trigger",ELIT_DOOR_CONTROL_ENABLED:"true"};
 const req=(action,extra={},origin="https://takip.elitkoleji.com.tr")=>new Request("https://edge.invalid",{method:"POST",headers:{origin,authorization:"Bearer fixture","content-type":"application/json"},body:JSON.stringify({action,...extra})});
 const setup=(options={})=>{
  const calls=[], commands=[];
@@ -14,6 +14,7 @@ const setup=(options={})=>{
   if(u.includes("elit_door_reserve"))return Response.json(options.reserve??true);
   if(u.includes("elit_door_finish"))return Response.json(true);
   if(u.includes("/token?"))return Response.json({success:true,result:{access_token:"fixture-token"}});
+  if(u.endsWith("/status"))return Response.json({success:true,result:options.points??[{code:"switch_1",value:false},{code:"switch_inching",value:"AQAB"}]});
   if(u.endsWith("/commands")){commands.push(JSON.parse(o.body));if(options.timeout)throw Error("timeout");return Response.json({success:true,result:true});}
   throw Error("unexpected request");
  }});return {handler,calls,commands};
@@ -28,3 +29,5 @@ test("one open request sends one verified trigger, no close/reset",async()=>{con
 test("close and other operations are not exposed",async()=>{const x=setup();assert.equal((await x.handler(req("close",{key}))).status,400);assert.equal(x.commands.length,0);});
 test("uncertain transport attempts command exactly once",async()=>{const x=setup({timeout:true});assert.deepEqual(await (await x.handler(req("open",{key}))).json(),{code:"unknown"});assert.equal(x.commands.length,1);});
 test("official request signing shape matches independent HMAC",async()=>{const cfg={client:"id",secret:"key"},path="/v1.0/devices/id/commands",body="{}",t=1700000000000,n="nonce",tok="fixture";const h=await tuyaHeaders(cfg,path,"POST",body,tok,t,n);const b=createHash("sha256").update(body).digest("hex");assert.equal(h.sign,createHmac("sha256","key").update("idfixture"+t+n+"POST\n"+b+"\n\n"+path).digest("hex").toUpperCase());});
+
+test("wrong or missing automatic-off configuration never sends a command",async()=>{for(const points of [[],[{code:"switch_1",value:false},{code:"switch_inching",value:"AAAB"}],[{code:"switch_1",value:true},{code:"switch_inching",value:"AQAB"}]]){const x=setup({points});assert.deepEqual(await (await x.handler(req("open",{key}))).json(),{code:"not_sent"});assert.equal(x.commands.length,0);}});
