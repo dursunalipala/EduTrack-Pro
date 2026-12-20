@@ -1,0 +1,34 @@
+export function installSchoolDoorControl({sb,user,toast}){
+ const menu=document.getElementById("accountMenu");
+ if(!menu)return;
+ menu.querySelector("[data-school-door]")?.remove();
+ const account=user()?.id;
+ if(!account)return;
+ const invoke=body=>sb.functions.invoke("ortak-takip-school-door",{body});
+ const button=document.createElement("button");
+ button.type="button";button.dataset.schoolDoor="1";button.textContent="Kapıyı Aç";
+ button.addEventListener("click",()=>{
+  if(user()?.id!==account||document.getElementById("school-door-dialog"))return;
+  const dlg=document.createElement("dialog");dlg.id="school-door-dialog";dlg.setAttribute("aria-label","Okul kapısı");
+  dlg.innerHTML='<h2>Okul kapısı</h2><p>Okul kapısına tek açma komutu gönderilecek.</p><p role="status"></p><div class="actions"><button type="button" class="btn primary" data-command="open">Kapıyı Aç</button><button type="button" class="btn" data-cancel autofocus>Vazgeç</button></div>';
+  const status=dlg.querySelector('[role="status"]');
+  let busy=false, sent=false;
+  dlg.querySelector("[data-cancel]").onclick=()=>dlg.close();
+  dlg.addEventListener("cancel",e=>{if(busy)e.preventDefault();});
+  dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+  dlg.querySelectorAll("[data-command]").forEach(b=>b.onclick=async()=>{
+   if(busy||sent||user()?.id!==account)return;
+   busy=true;sent=true;dlg.querySelectorAll("button").forEach(x=>x.disabled=true);status.textContent="Komut gönderiliyor…";
+   try{
+    const {data,error}=await invoke({action:b.dataset.command,key:crypto.randomUUID()});
+    if(error||data?.accepted!==true){status.textContent="Komutun sonucu doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.";return;}
+    dlg.close();toast("Tuya komutu kabul etti. Kapının fiziksel konumu doğrulanmadı.");
+   }catch{status.textContent="Komutun sonucu doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.";}
+   finally{busy=false;dlg.querySelector("[data-cancel]").disabled=false;}
+  });
+  document.body.append(dlg);dlg.showModal();
+ });
+ void invoke({action:"inspect"}).then(({data,error})=>{
+  if(!error&&data?.enabled===true&&user()?.id===account&&menu.isConnected&&!menu.querySelector("[data-school-door]"))menu.append(button);
+ }).catch(()=>{});
+}
