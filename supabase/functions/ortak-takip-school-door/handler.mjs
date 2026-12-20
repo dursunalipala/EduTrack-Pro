@@ -35,9 +35,9 @@ export function createDoorHandler({env,transport=fetch}){
    data=JSON.parse(input+dec.decode());
   }catch{return respond(400,{code:"input"});}
   if(!data||typeof data!=="object"||Array.isArray(data))return respond(400,{code:"input"});
-  const cfg={device:env("ELIT_DOOR_TUYA_DEVICE"),client:env("ELIT_DOOR_TUYA_CLIENT"),secret:env("ELIT_DOOR_TUYA_SECRET"),dp:env("ELIT_DOOR_TUYA_SWITCH_CODE"),trigger:env("ELIT_DOOR_TUYA_TRIGGER_VALUE")};
+  const cfg={device:env("ELIT_DOOR_TUYA_DEVICE"),client:env("ELIT_DOOR_TUYA_CLIENT"),secret:env("ELIT_DOOR_TUYA_SECRET"),dp:env("ELIT_DOOR_TUYA_SWITCH_CODE"),trigger:env("ELIT_DOOR_TUYA_TRIGGER_VALUE"),inching:env("ELIT_DOOR_TUYA_EXPECTED_INCHING")};
   const enabled=env("ELIT_DOOR_CONTROL_ENABLED")==="true"&&env("ELIT_DOOR_CONTROL_MODE")==="verified_native_single_trigger"&&!!service
-   &&/^[a-zA-Z0-9_-]{8,64}$/.test(cfg.device||"")&&/^[a-z][a-z0-9_]{0,47}$/.test(cfg.dp||"")&&(cfg.trigger==="true"||cfg.trigger==="false")&&!!cfg.client&&!!cfg.secret;
+   &&/^[a-zA-Z0-9_-]{8,64}$/.test(cfg.device||"")&&/^[a-z][a-z0-9_]{0,47}$/.test(cfg.dp||"")&&cfg.trigger==="true"&&cfg.inching==="AQAB"&&!!cfg.client&&!!cfg.secret;
   if(data.action==="inspect"&&Object.keys(data).length===1)return respond(200,{enabled});
   if(data.action!=="open"||!uuid.test(data.key||"")||Object.keys(data).length!==2)return respond(400,{code:"input"});
   if(!enabled)return respond(503,{code:"disabled"});
@@ -55,6 +55,13 @@ export function createDoorHandler({env,transport=fetch}){
    const tr=await request(api+tp,{headers:await tuyaHeaders(cfg,tp,"GET")});
    const token=tr.ok?await tr.json():null;
    if(!token?.success||typeof token.result?.access_token!=="string")throw Error("auth");
+   const statusPath="/v1.0/devices/"+cfg.device+"/status";
+   const sr=await request(api+statusPath,{headers:await tuyaHeaders(cfg,statusPath,"GET","",token.result.access_token)});
+   const snapshot=sr.ok?await sr.json():null;
+   const points=snapshot?.success&&Array.isArray(snapshot.result)?snapshot.result:[];
+   const point=code=>points.filter(p=>p?.code===code).map(p=>p.value);
+   const inching=point("switch_inching"), relay=point(cfg.dp);
+   if(inching.length!==1||inching[0]!==cfg.inching||relay.length!==1||relay[0]!==false)throw Error("unsafe_or_ambiguous_device_state");
    const path="/v1.0/devices/"+cfg.device+"/commands";
    const val=cfg.trigger==="true";
    const body=JSON.stringify({commands:[{code:cfg.dp,value:val}]});
