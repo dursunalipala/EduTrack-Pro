@@ -1,7 +1,9 @@
 export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  const types={board:"Yönetim Kurulu",partners:"Ortaklar",school_management:"Okul Yönetimi",teachers:"Öğretmenler Kurulu",department:"Zümre / Kurul",mem:"MEM Müdürler Toplantısı",other:"Diğer"};
- let rows=[],selected=null,focusRow=null,loading=false,problem="",aiOpen=false;
+ let rows=[],selected=null,focusRow=null,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
  const statusNames={requested:"Talep Edildi",scheduled:"Planlandı",in_progress:"Devam Ediyor",minutes_pending:"Tutanak Bekleniyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
+ const agendaNames={proposed:"Öneri",accepted:"Gündeme alındı",approved:"Onaylandı",rejected:"Kabul edilmedi",discussed:"Görüşüldü",deferred:"Ertelendi",done:"Tamamlandı",pending:"Bekliyor",completed:"Tamamlandı"};
+ const archiveCall=(p_action,p_meeting=null)=>sb.rpc("meeting_archive_v1",{p_action,p_meeting});
  const decisionNames={draft:"Taslak",approved:"Onaylandı",in_progress:"Devam Ediyor",awaiting_review:"Kontrol Bekliyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
  const canManage=()=>["owner","manager"].includes(state.role);
  const e=x=>esc(String(x??""));
@@ -9,7 +11,8 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  const canCreate=()=>["owner","manager","member"].includes(state.role);
  async function refresh(){
   if(loading)return;loading=true;
-  const {data,error}=await sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100);
+  const [{data,error}, archive]=await Promise.all([sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100),state.role==="owner"?archiveCall("capability").catch(()=>null):null]);
+  archiveEnabled=archive?.data?.enabled===true;
   loading=false;problem=error?.message||"";rows=data||[];if(focusRow?.id===selected&&!rows.some(x=>x.id===selected))rows.unshift(focusRow);
   if(!problem&&canManage())state.meetingDigest={loaded:true,requested:rows.filter(x=>x.status==="requested").length,minutesPending:rows.filter(x=>x.status==="minutes_pending").length,overdue:rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)<new Date()).length,upcoming:rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)>=new Date()&&new Date(x.starts_at)<=new Date(Date.now()+7*86400000)).length};
   else state.meetingDigest=null;
@@ -18,18 +21,29 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  function view(){return '<section id="meetingRoot" class="meeting-module"><div class="meeting-loading">Toplantılar yükleniyor…</div></section>'}
  function paint(){
   const root=document.getElementById("meetingRoot");if(!root)return;
-  root.innerHTML='<div class="meeting-toolbar"><div><h2>Toplantı ve Karar Merkezi</h2><p>Toplantı talepleri, gündemler, kararlar ve MEM talimatları</p></div>'+(canCreate()?'<button class="btn primary" id="meetingNew">+ Toplantı Talebi</button>':'')+'</div>'+
+  root.innerHTML='<div class="meeting-toolbar"><div><h2>Toplantı ve Karar Merkezi</h2><p>Toplantı talepleri, gündemler, kararlar ve MEM talimatları</p></div>'+(canCreate()?'<button class="btn primary" id="meetingNew">+ Toplantı Talebi</button>':'')+(archiveEnabled?'<button class="btn sm" type="button" id="meetingArchiveToggle" aria-expanded="'+showArchive+'">'+(showArchive?'Silinenleri kapat':'Silinen toplantılar')+'</button>':'')+'</div>'+
   (problem?'<div class="meeting-alert">Toplantı verileri henüz kullanılamıyor. Veritabanı kurulumu ve erişim izinleri kontrol edilmeli.<small>'+e(problem)+'</small></div>':'')+
   '<div class="meeting-stats"><div><b>'+rows.length+'</b><span>Toplantı</span></div><div><b>'+rows.filter(x=>x.status==="requested").length+'</b><span>Talep</span></div><div><b>'+rows.filter(x=>x.status==="scheduled").length+'</b><span>Planlanan</span></div><div><b>'+rows.filter(x=>x.type==="mem").length+'</b><span>MEM</span></div></div>'+
-  '<section class="meeting-ai-panel" aria-label="Toplantı karar asistanı"><div class="meeting-ai-head"><div><strong>✦ Toplantı ve Karar Asistanı</strong><p>Gerçek toplantı kayıtlarına dayalı öncelik analizi · Onaylı öneriler</p></div><button type="button" class="btn sm" id="meetingAiToggle" aria-expanded="'+aiOpen+'">'+(aiOpen?'Daralt −':'Önerileri göster +')+'</button></div>'+
+  '<section class="meeting-ai-panel" aria-label="Toplantı karar asistanı"><div class="meeting-ai-head"><div><strong>✦ Toplantı ve Karar Asistanı</strong><p>Açık toplantı talepleri ve bekleyen tutanaklar</p></div><button type="button" class="btn sm" id="meetingAiToggle" aria-expanded="'+aiOpen+'">'+(aiOpen?'Daralt −':'Önerileri göster +')+'</button></div>'+
   '<div class="meeting-ai-stats"><span><b>'+rows.filter(x=>x.status==="requested").length+'</b> talep</span><span><b>'+rows.filter(x=>x.status==="minutes_pending").length+'</b> tutanak bekliyor</span><span><b>'+rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)<new Date()).length+'</b> tarihi geçmiş plan</span></div>'+
   (aiOpen?'<div class="meeting-ai-body">'+(rows.filter(x=>["requested","minutes_pending"].includes(x.status)||(x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)<new Date())).slice(0,5).map(x=>'<div class="meeting-ai-item"><div><strong>'+e(x.title)+'</strong><small>'+e(statusNames[x.status]||x.status)+' · '+e(fmt(x.starts_at))+'</small></div><button type="button" class="btn sm" data-meeting-ai-open="'+e(x.id)+'">İncele</button></div>').join("")||'<p class="meeting-muted">Şu anda öncelikli toplantı kaydı görünmüyor.</p>')+'<p class="meeting-muted">Bu liste kayıt durumlarından hesaplanır. Kararlar otomatik değiştirilmez.</p></div>':'')+'</section>'+
   '<div class="meeting-cards">'+(rows.length?rows.map(x=>'<article class="meeting-card"><div class="meeting-card-head"><strong>'+e(x.title)+'</strong><span>'+e(types[x.type]||x.type)+'</span></div><p>'+e(fmt(x.starts_at))+' · '+e(x.location||"Yer belirtilmedi")+'</p><p>Durum: '+e(statusNames[x.status]||x.status)+'</p><div class="meeting-actions"><button class="btn sm" data-meeting-open="'+e(x.id)+'">Gündem / Kararlar</button>'+(x.meeting_url?'<a class="btn sm" target="_blank" rel="noopener noreferrer" href="'+e(x.meeting_url)+'">Toplantıya katıl</a>':'')+'</div></article>').join(""):'<div class="meeting-empty">Henüz erişebildiğiniz bir toplantı kaydı bulunmuyor.</div>')+'</div>'+
+  (showArchive&&archiveEnabled?'<section class="meeting-share"><h3>Silinen toplantılar</h3><p class="meeting-muted">Bu kayıtlar ana listede görünmez ve geri alınabilir.</p>'+(archivedRows.length?archivedRows.map(x=>'<div class="meeting-archive-row"><strong>'+e(x.title)+'</strong><button type="button" class="btn sm" data-restore-meeting="'+e(x.id)+'">Geri yükle</button></div>').join(""):'<p>Silinen toplantı yok.</p>')+'</section>':'')+
   (selected?'<div id="meetingDetail" class="meeting-detail"></div>':'');
   root.querySelector("#meetingAiToggle")?.addEventListener("click",()=>{aiOpen=!aiOpen;paint()});
   root.querySelectorAll("[data-meeting-ai-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.meetingAiOpen)));
   root.querySelector("#meetingNew")?.addEventListener("click",openForm);
   root.querySelectorAll("[data-meeting-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.meetingOpen)));
+  root.querySelector("#meetingArchiveToggle")?.addEventListener("click",async()=>{
+   if(showArchive){showArchive=false;paint();return}
+   const r=await archiveCall("list");if(r.error){toast("Silinen toplantılar yüklenemedi.");return}
+   archivedRows=r.data?.rows||[];showArchive=true;paint();document.querySelector(".meeting-archive-row")?.scrollIntoView({block:"nearest"});
+  });
+  root.querySelectorAll("[data-restore-meeting]").forEach(b=>b.onclick=async()=>{
+   b.disabled=true;const r=await archiveCall("restore",b.dataset.restoreMeeting);
+   if(r.error){b.disabled=false;toast("Toplantı geri yüklenemedi.");return}
+   archivedRows=archivedRows.filter(x=>x.id!==b.dataset.restoreMeeting);toast("Toplantı geri yüklendi.");await refresh();
+  });
   if(selected)loadDetail(selected);
  }
  function openForm(){
@@ -41,16 +55,26 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    const {error}=await sb.from("meetings").insert(record);if(error){toast("Toplantı kaydedilemedi: "+error.message);return}toast("Toplantı talebi kaydedildi");selected=null;await refresh();
   };
  }
- async function openDetail(id){selected=id;paint()}
+ async function openDetail(id){selected=id;jumpToDetail=true;paint()}
  async function loadDetail(id){
   const el=document.getElementById("meetingDetail");if(!el)return;
   const [ag,de,di]=await Promise.all([sb.from("meeting_agenda").select("id,title,status").eq("meeting_id",id).order("sort_order"),sb.from("meeting_decisions").select("id,decision_text,status,due_date").eq("meeting_id",id),sb.from("meeting_directives").select("id,directive_text,status,due_date").eq("meeting_id",id)]);
-  if(!document.getElementById("meetingDetail")||selected!==id)return;
-  el.innerHTML='<div class="meeting-card-head"><h3>Toplantı ayrıntıları</h3><button class="btn sm" id="meetingClose">Kapat</button></div><h4>Gündem önerileri</h4>'+(ag.data||[]).map(x=>'<p>• '+e(x.title)+' <small>('+e(x.status)+')</small></p>').join("")+'<form id="meetingAgendaForm"><input name="title" required minlength="3" maxlength="240" placeholder="Yeni gündem önerisi"><button class="btn primary">Gündem ekle</button></form><h4>Kararlar</h4>'+((de.data||[]).map(x=>'<p>• '+e(x.decision_text)+' <small>('+e(decisionNames[x.status]||x.status)+')</small></p>').join("")||'<p>Henüz karar kaydı yok.</p>')+(canManage()?'<form id="meetingDecisionForm"><textarea name="decision_text" required minlength="3" rows="2" placeholder="Alınan karar" style="width:100%"></textarea><label>Son tarih<input name="due_date" type="date"></label><button class="btn primary">Karar kaydet</button></form>':'')+'<h4>MEM talimatları</h4>'+((di.data||[]).map(x=>'<p>• '+e(x.directive_text)+' <small>('+e(x.status)+')</small></p>').join("")||'<p>Talimat kaydı yok.</p>');
+  if(!el.isConnected||selected!==id)return;
   const currentMeeting=rows.find(x=>x.id===id);
+  const items=(list,field,names)=>list.map(x=>'<li><span>'+e(x[field])+'</span><small class="meeting-pill">'+e(names[x.status]||"Durum belirtilmedi")+'</small></li>').join("");
+  const failed=ag.error||de.error||di.error;
+  el.innerHTML='<div class="meeting-card-head"><div><h3 tabindex="-1" id="meetingDetailTitle">'+e(currentMeeting?.title||"Toplantı ayrıntıları")+'</h3><span>'+e(statusNames[currentMeeting?.status]||"")+'</span></div><button type="button" class="btn sm" id="meetingClose">Kapat</button></div>'+
+   '<nav class="meeting-jump" aria-label="Toplantı bölümleri"><button type="button" class="btn sm" data-meeting-jump="meetingAgenda">Gündem</button><button type="button" class="btn sm" data-meeting-jump="meetingDecisions">Kararlar</button><button type="button" class="btn sm" data-meeting-jump="meetingCollaboration">Davet / Yoklama</button><button type="button" class="btn sm" data-meeting-jump="meetingMinutes">Tutanak</button><button type="button" class="btn sm" data-meeting-jump="meetingShare">Paylaşım</button>'+(archiveEnabled?'<button type="button" class="btn sm" data-meeting-jump="meetingManagement">İşlemler</button>':'')+'</nav>'+
+   (failed?'<p class="meeting-alert" role="status">Bazı toplantı bilgileri yüklenemedi. Toplantıyı yeniden açın.</p>':'')+
+   '<section class="meeting-minutes" id="meetingAgenda"><h4>Gündem önerileri</h4>'+(ag.data?.length?'<ul class="meeting-items">'+items(ag.data,"title",agendaNames)+'</ul>':'<p>Henüz gündem önerisi yok.</p>')+'<form id="meetingAgendaForm"><input aria-label="Yeni gündem önerisi" name="title" required minlength="3" maxlength="240" placeholder="Yeni gündem önerisi"><button class="btn primary">Gündem ekle</button></form></section>'+
+   '<section class="meeting-minutes" id="meetingDecisions"><h4>Kararlar</h4>'+(de.data?.length?'<ul class="meeting-items">'+items(de.data,"decision_text",decisionNames)+'</ul>':'<p>Henüz karar kaydı yok.</p>')+(canManage()?'<form id="meetingDecisionForm"><label>Yeni karar taslağı<textarea name="decision_text" required minlength="3" rows="2"></textarea></label><label>Son tarih<input name="due_date" type="date"></label><button class="btn primary">Karar taslağını kaydet</button></form>':'')+'</section>'+
+   '<details class="meeting-minutes"><summary>MEM talimatları'+(di.data?.length?' · '+di.data.length:'')+'</summary>'+(di.data?.length?'<ul class="meeting-items">'+items(di.data,"directive_text",decisionNames)+'</ul>':'<p>Talimat kaydı yok.</p>')+'</details>';
+  el.querySelectorAll("[data-meeting-jump]").forEach(button=>button.onclick=()=>{const target=document.getElementById(button.dataset.meetingJump);if(target?.tagName==="DETAILS")target.open=true;target?.scrollIntoView({block:"start"});});
+  if(jumpToDetail){jumpToDetail=false;el.scrollIntoView({block:"start"});el.querySelector("#meetingDetailTitle")?.focus({preventScroll:true});}
    collaboration(id,el,de.data||[],currentMeeting).catch(()=>{if(selected===id)toast("Katılımcı ve karar bilgileri yüklenemedi.");});
+  minutesReview(id,el).catch(()=>{if(selected===id)toast("Tutanak bilgileri yüklenemedi.");});
   if(currentMeeting){
-   const share=document.createElement("section");share.className="meeting-share";
+   const share=document.createElement("section");share.className="meeting-share";share.id="meetingShare";
    share.innerHTML='<h4>Bildirim ve paylaşım</h4><p class="meeting-muted">E-posta ve WhatsApp bağlantıları mesaj taslağını açar. Gönderme işlemini siz onaylarsınız.</p><div class="meeting-actions"><button type="button" class="btn sm" data-share="whatsapp">WhatsApp</button><button type="button" class="btn sm" data-share="email">E-posta</button><button type="button" class="btn sm" data-share="copy">Metni kopyala</button></div>'+
     (state.role==="owner"?'<form id="meetingNotifyForm"><label>Uygulama içi bildirim alıcısı<select name="recipient_id" required><option value="">Alıcı seçin</option></select></label><button class="btn primary" type="submit">Bildirim gönder</button></form>':'');
    el.append(share);
@@ -87,7 +111,6 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
     };
    }
   }
-  minutesReview(id,el).catch(()=>{if(selected===id)toast("Tutanak bilgileri yüklenemedi.");});
   const meeting=rows.find(x=>x.id===id);
   if(meeting&&typeof onAskAI==="function"){
    const aiBtn=document.createElement("button");aiBtn.type="button";aiBtn.className="btn sm";aiBtn.textContent="✦ Yapay Zekâ ile Toplantıyı Değerlendir";
@@ -124,12 +147,22 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
     toast("Karar taslağı kaydedildi");await loadDetail(id);
    };
   }
+  if(archiveEnabled&&currentMeeting){
+   const ops=document.createElement("details");ops.className="meeting-minutes meeting-management";ops.id="meetingManagement";
+   ops.innerHTML='<summary>Toplantı işlemleri</summary><p>Silinen toplantı ana listeden kaldırılır; tutanak, karar ve katılımcı kayıtları korunur.</p><button class="btn meeting-danger" type="button">Toplantıyı sil</button>';
+   el.append(ops);const button=ops.querySelector("button");button.onclick=async()=>{
+    if(!confirm("“"+currentMeeting.title+"” toplantısı silinenlere taşınsın mı? Daha sonra geri yükleyebilirsiniz."))return;
+    button.disabled=true;const r=await archiveCall("archive",id);
+    if(r.error){button.disabled=false;toast(r.error.message||"Toplantı silinemedi.");return}
+    selected=null;focusRow=null;showArchive=false;toast("Toplantı silinenlere taşındı.");await refresh();
+   };
+  }
   el.querySelector("#meetingClose").onclick=()=>{selected=null;paint()};
   el.querySelector("#meetingAgendaForm").onsubmit=async ev=>{ev.preventDefault();const title=new FormData(ev.target).get("title");const {error}=await sb.from("meeting_agenda").insert({meeting_id:id,proposed_by:state.user.id,title:String(title).trim()});if(error)toast(error.message);else{toast("Gündem önerisi eklendi");loadDetail(id)}};
  }
 
  async function minutesReview(id,host){
-  const panel=document.createElement("section");panel.className="meeting-minutes";
+  const panel=document.createElement("section");panel.className="meeting-minutes";panel.id="meetingMinutes";
   panel.innerHTML='<h4>Toplantı tutanağı</h4><p role="status">Yükleniyor…</p>';host.append(panel);
   const active=()=>panel.isConnected&&selected===id;
   const rpc=(action,p_data={})=>sb.rpc("meeting_minutes_review_v1",{p_meeting:id,p_action:action,p_data});
@@ -198,9 +231,9 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
      '<p class="meeting-muted">Yalnızca tutanak kutusundaki metin OpenAI’ye gönderilir. Öğrenci, veli ve personelin kişisel veya hassas bilgilerini önce çıkarın.</p>'+
      '<label>Düzenleme biçimi<select data-draft-style><option value="formal">Resmî dile çevir</option><option value="concise">Kısalt ve sadeleştir</option><option value="structured">Gündem, karar ve takip olarak ayır</option></select></label>'+
      '<label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" data-draft-consent style="width:auto;flex:none;margin-top:4px">Yalnızca metni düzenlemek için OpenAI’ye göndermeye izin veriyorum.</label>'+
-     '<div class="meeting-actions"><button class="btn" type="button" data-draft-generate disabled>Öneri oluştur</button></div>'+
+     '<div class="meeting-actions"><button class="btn" type="button" data-draft-generate disabled>Öneri oluştur</button><button class="btn" type="button" data-draft-format>Yerel biçimlendir</button></div><p class="meeting-muted">Yerel biçimlendirme yalnızca boşlukları ve liste görünümünü düzeltir. Metin cihazdan çıkmaz.</p>'+
      '<p class="meeting-muted" role="status" aria-live="polite" data-draft-status></p>'+
-     '<div data-draft-preview hidden><label>Yapay zekâ önerisi<textarea data-draft-result readonly rows="8"></textarea></label><div class="meeting-actions"><button class="btn primary" type="button" data-draft-use>Taslağa uygula</button><button class="btn" type="button" data-draft-discard>Vazgeç</button></div></div>';
+     '<div data-draft-preview hidden><label>Önizleme<textarea data-draft-result readonly rows="8"></textarea></label><div class="meeting-actions"><button class="btn primary" type="button" data-draft-use>Taslağa uygula</button><button class="btn" type="button" data-draft-discard>Vazgeç</button></div></div>';
     minutesForm.after(ai);
     const find=k=>ai.querySelector("[data-draft-"+k+"]");
     const go=find("generate"), consent=find("consent"), preview=find("preview"), output=find("result"), status=find("status");
@@ -218,11 +251,24 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
      try{
       const result=await sb.functions.invoke("ortak-takip-meeting-draft",{body:{meetingId:id,style,draft,allowAI:true}});
       if(!current())return;
-      if(result.error||typeof result.data?.text!=="string"||result.data.text.trim().length<10||result.data.text.length>30000)throw Error("invalid suggestion");
+      if(result.error){
+       let msg="Öneri alınamadı. Taslağınız değişmedi.";
+       try{const failure=await result.error.context?.json();if(typeof failure?.error==="string")msg=failure.error;}catch{}
+       if(current())status.textContent=msg;return;
+      }
+      if(typeof result.data?.text!=="string"||result.data.text.trim().length<10||result.data.text.length>30000)throw Error("invalid suggestion");
       output.value=result.data.text.trim();preview.hidden=false;
       status.textContent="Öneriyi inceleyin. Henüz hiçbir değişiklik kaydedilmedi.";
      }catch{if(current())status.textContent="Öneri alınamadı. Mevcut taslak değişmedi; tekrar deneyebilirsiniz.";}
      finally{busy=false;if(current())toggle();}
+    };
+    find("format").onclick=()=>{
+     if(!current()||busy)return;
+     original=source.value;
+     if(!original.trim()){status.textContent="Önce tutanak taslağını yazın.";return}
+     const formatted=original.replace(/\r\n?/g,"\n").split("\n").map(line=>line.trim().replace(/^([0-9]{1,3})\s*[.)-]\s*(?=\S)/,"$1. ").replace(/^[•*]\s*(?=\S)/,"• ").replace(/[ \t]{2,}/g," ")).join("\n").replace(/\n{3,}/g,"\n\n").trim();
+     if(formatted===original){preview.hidden=true;output.value="";status.textContent="Metnin boşluk ve liste biçimi zaten düzenli.";return}
+     output.value=formatted;preview.hidden=false;status.textContent="Yerel biçim önizlemesi. Henüz kaydedilmedi.";
     };
     find("discard").onclick=()=>{preview.hidden=true;output.value="";status.textContent="Öneri kapatıldı. Mevcut taslak değişmedi.";};
     find("use").onclick=()=>{
@@ -234,7 +280,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    }
  }
   async function collaboration(id,host,decisions,people){
-   const panel=document.createElement("section");panel.className="meeting-minutes";
+   const panel=document.createElement("section");panel.className="meeting-minutes";panel.id="meetingCollaboration";
    panel.innerHTML='<h4>Davet, yoklama ve karar onayları</h4><p role="status">Yükleniyor…</p>';host.append(panel);
    const status=panel.querySelector("p");
    const rpc=(action,p_data={})=>sb.rpc("meeting_collaboration_v1",{p_meeting:id,p_action:action,p_data});
@@ -292,10 +338,13 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    }
    panel.append(el("h5","Karar taslakları ve katılımcı görüşleri"));
    if(!reviews.length&&!model.manage)panel.append(el("p","İncelemenize açık karar taslağı yok."));
+   const queue=el("details");queue.className="meeting-review-queue";
+   const reviewLabel=el("summary","Karar inceleme alanı · "+(model.manage?decisions.filter(d=>d.status==="draft"||reviews.some(r=>r.decision===d.id)).length:reviews.length));
+   queue.append(reviewLabel);queue.open=!model.manage&&reviews.some(r=>r.status==="open");panel.append(queue);
    for(const d of decisions){
     const r=reviews.find(x=>x.decision===d.id);
-    if(!r&&!model.manage)continue;
-    const card=el("article");card.style.cssText="padding:12px;margin:10px 0;border:1px solid #dbe4ec;border-radius:12px";panel.append(card);
+    if(!r&&(!model.manage||d.status!=="draft"))continue;
+    const card=el("article");card.style.cssText="padding:12px;margin:10px 0;border:1px solid #dbe4ec;border-radius:12px";queue.append(card);
     card.append(el("strong",r?.status==="final"?"Nihai karar · Sürüm "+r.version:r?"Görüşe açık · Sürüm "+r.version:"Karar taslağı"));
     const text=el("p",r?.draft||d.decision_text);text.style.whiteSpace="pre-wrap";card.append(text);
     if(r?.due)card.append(el("p","Hedef tarih: "+r.due));
@@ -325,7 +374,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   const {data,error}=await sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).eq("id",id).maybeSingle();
   if(error||!data||!document.getElementById("meetingRoot"))return false;
   focusRow=data;if(!rows.some(x=>x.id===id))rows.unshift(data);
-  selected=id;paint();return true;
+  selected=id;jumpToDetail=true;paint();return true;
  }
  return {view,mount:refresh,openNotification};
 }
