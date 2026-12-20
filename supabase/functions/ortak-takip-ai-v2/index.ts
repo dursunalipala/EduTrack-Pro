@@ -70,7 +70,7 @@ Deno.serve(async (req:Request)=>{
  try{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  let response:Response;
- try{response=await fetch("https://api.openai.com/v1/responses",{method:"POST",signal:controller.signal,headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({model:Deno.env.get("OPENAI_MODEL")||"gpt-6-luna",instructions:"Türkçe okul öncesi eğitim taslağı hazırla. Yaşa uygun, güvenli, oyun temelli etkinlikler öner. Amaç, süre, materyal, uygulama ve gözlem başlıklarını kullan. Küçük parça, boğulma ve alerji risklerine dikkat et. Öğretmen onayı gerektiğini belirt. Kişisel veri isteme, tanı koyma, resmi müfredat uyumu iddia etme.",input:age+" yaş grubu, "+topic+", "+(kind==="plan"?"haftalık eğitim planı":"tek etkinlik"),max_output_tokens:1300,store:false})})}finally{clearTimeout(timer)}
+ try{response=await fetch("https://api.openai.com/v1/responses",{method:"POST",signal:controller.signal,headers:{authorization:"Bearer "+key,"OpenAI-Project":(Deno.env.get("OPENAI_PROJECT_ID")||"proj_RpriBDwlXpdiPEQHswOQCzoX").trim(),"content-type":"application/json"},body:JSON.stringify({model:Deno.env.get("OPENAI_MODEL")||"gpt-6.1-terra",instructions:"Türkçe okul öncesi eğitim taslağı hazırla. Yaşa uygun, güvenli, oyun temelli etkinlikler öner. Amaç, süre, materyal, uygulama ve gözlem başlıklarını kullan. Küçük parça, boğulma ve alerji risklerine dikkat et. Öğretmen onayı gerektiğini belirt. Kişisel veri isteme, tanı koyma, resmi müfredat uyumu iddia etme.",input:age+" yaş grubu, "+topic+", "+(kind==="plan"?"haftalık eğitim planı":"tek etkinlik"),max_output_tokens:1300,store:false})})}finally{clearTimeout(timer)}
  if(!response.ok)return reply(headers,{error:"Yapay zekâ servisi yanıt vermedi."},502);
  const generated=msgToText(await response.json());if(!generated)return reply(headers,{error:"Boş yanıt alındı."},502);
  return reply(headers,{source:"openai",modelConnected:true,text:generated.slice(0,8500),notice:"Öğretmen onayı gereken taslaktır."});
@@ -182,8 +182,8 @@ Deno.serve(async (req:Request)=>{
   try{
    response=await fetch("https://api.openai.com/v1/responses",{
     method:"POST",signal:controller.signal,
-    headers:{"authorization":"Bearer "+key,"content-type":"application/json"},
-    body:JSON.stringify({model:(Deno.env.get("OPENAI_MODEL")||"gpt-6-luna"),instructions,input,
+    headers:{"authorization":"Bearer "+key,"OpenAI-Project":(Deno.env.get("OPENAI_PROJECT_ID")||"proj_RpriBDwlXpdiPEQHswOQCzoX").trim(),"content-type":"application/json"},
+    body:JSON.stringify({model:(Deno.env.get("OPENAI_MODEL")||"gpt-6.1-terra"),instructions,input,
        max_output_tokens:1300,store:false})
    });
   }finally{clearTimeout(timeout);}
