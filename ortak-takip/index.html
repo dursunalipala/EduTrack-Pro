@@ -710,6 +710,7 @@ body *{visibility:hidden!important}
 .meeting-certificate{padding:14px;margin:14px 0;background:#f1f7fa;border:1px solid #cee1ed;border-radius:12px;overflow-wrap:anywhere}.meeting-cert-head{border-bottom:2px solid #164b67;padding-bottom:8px}.meeting-cert-head h2{margin:8px 0}.meeting-cert-status{color:#126044;font-weight:650}.meeting-cert-meta p{margin:6px 0}.meeting-cert-signers{padding:0;list-style:none}.meeting-cert-signers li{padding:7px 0;border-bottom:1px solid #dbe6eb;display:grid;gap:3px}.meeting-cert-note{font-size:12px;overflow-wrap:anywhere}.meeting-print-sheet{display:none}@media print{body.meeting-printing{background:white;color:#111;overflow:visible!important;height:auto!important}body.meeting-printing>:not(.meeting-print-sheet){display:none!important}body.meeting-printing>.meeting-print-sheet{display:block!important;padding:10mm;color:#111;font:11pt/1.5 system-ui,sans-serif}.meeting-print-sheet .meeting-cert-signers li,.meeting-print-sheet .meeting-cert-head{break-inside:avoid}.meeting-print-sheet .meeting-minute-text{white-space:pre-wrap}}
 .meeting-invite-response{background:#eff7fa;border:1px solid #cbdfe9;border-radius:12px;margin-top:12px;padding:14px;color:#1d384d}.meeting-invite-title{font-size:1.18rem;font-weight:700;margin:0}.meeting-invite-response button[aria-pressed=true]{outline:2px solid #16815a;outline-offset:2px}
 .meeting-item-actions{display:flex;align-items:center;gap:6px}.meeting-item-actions [hidden]{display:none!important}.meeting-item-edit{width:100%;padding:8px 0}.meeting-item-edit label{width:100%}.meeting-item-edit textarea{min-height:95px}.meeting-items li:has(.meeting-item-edit){flex-wrap:wrap}.meeting-alert p{margin:6px 0}
+.meeting-share-fields{display:grid;gap:8px;margin-top:12px}.meeting-share-fields label{display:grid;gap:4px}.meeting-share-fields textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}.meeting-share-fields p{margin:0}.meeting-share [role=status]{overflow-wrap:anywhere}
 .meeting-ai-panel{margin:12px 0;padding:14px;border:1px solid #dce5ef;border-radius:15px;background:var(--card,#fff)}.meeting-ai-head,.meeting-ai-item{display:flex;align-items:center;justify-content:space-between;gap:12px}.meeting-ai-head strong{font-size:15px}.meeting-ai-head p,.meeting-ai-item small{display:block;margin:4px 0;color:#64748b;font-size:12px}.meeting-ai-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.meeting-ai-stats span{padding:7px 10px;background:#f3f6fa;border-radius:9px;font-size:12px}.meeting-ai-body{border-top:1px solid #e2e8f0;margin-top:12px;padding-top:10px}.meeting-ai-item{padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin:7px 0;min-width:0}.meeting-ai-item>div{min-width:0;overflow-wrap:anywhere}@media(max-width:600px){.meeting-ai-panel{padding:11px}.meeting-ai-head strong{font-size:13px}.meeting-ai-head button{font-size:12px}.meeting-ai-stats span{flex:1 1 auto;text-align:center}}
 </style><style>
 .hr-ai-panel{margin:12px 0;padding:14px;border:1px solid #dce5ef;border-radius:15px;background:var(--card,#fff);min-width:0}
@@ -885,7 +886,7 @@ import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
 import {createEducationModule} from "./education-module.js?v=20261217-icmal-inbox-1";
-import {createMeetingModule} from "./meeting-module.js?v=20261220-meeting-revise1";
+import {createMeetingModule} from "./meeting-module.js?v=20261220-meeting-scenarios1";
 import {readMebCalendar} from "./meb-calendar-reader.js";
 const URL="https://gnwliizxuryfnpqrynym.supabase.co",KEY="sb_publishable_nNQjagytmTUtlvUL6MYOmw_UQJANk3C";
 // Earlier builds kept the session in localStorage. Clear only that legacy token;
@@ -1258,7 +1259,7 @@ const notificationTitles={
  guardian_communication:"Veli iletişimi",
  assignment:"Yeni görev atandı",transfer:"Görev ataması değişti",
  due_changed:"Görev tarihi değişti",due_soon:"Görev tarihi yaklaşıyor",
- overdue:"Görev gecikti",appointment_overdue:"Geciken randevu / veli takibi",meeting_invite:"Toplantı daveti",meeting_decision_review:"Karar taslağı",meeting_minutes_review:"Tutanak taslağı",admin_message:"Admin mesajı",staff_encouragement:"Teşvik ve Destek Mesajı",submitted:"Görev kontrolünüzü bekliyor",
+ overdue:"Görev gecikti",appointment_overdue:"Geciken randevu / veli takibi",meeting_invite:"Toplantı daveti",meeting_decision_review:"Karar taslağı",meeting_minutes_review:"Tutanak taslağı",meeting_shared_update:"Toplantı bildirimi",admin_message:"Admin mesajı",staff_encouragement:"Teşvik ve Destek Mesajı",submitted:"Görev kontrolünüzü bekliyor",
  approved:"Görev onaylandı",completed:"Görev tamamlandı",
  returned:"Görev düzeltme için geri gönderildi"
 };
@@ -1276,7 +1277,7 @@ const unreadNotificationCount=()=>inboxUnreadTotal;
 const notifyTaskTitle=n=>n.title||"Görev bildirimi";
 function inboxRoute(n){
  const p=n.payload||{},valid=v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
- if(["meeting_invite","meeting_decision_review","meeting_minutes_review"].includes(n.kind)&&valid(p.meeting_id))return "meeting";
+ if(["meeting_invite","meeting_decision_review","meeting_minutes_review","meeting_shared_update"].includes(n.kind)&&valid(p.meeting_id))return "meeting";
  if(n.kind==="guardian_communication"&&valid(p.thread_id))return "guardian";
  if(n.kind==="general"&&p.module==="hr"&&(valid(p.candidate_id)||valid(p.opening_id)))return "hr";
  if(n.kind==="appointment_overdue"&&p.appointment_id)return "appointment";
@@ -1309,7 +1310,7 @@ function renderNotificationCenter(){
      '<span class="notify-item-icon notify-kind-'+esc(n.kind)+'" aria-hidden="true">'+esc(notificationIcons[n.kind]||"•")+'</span>'+
      '<span class="notify-item-info"><strong>'+esc(inboxKindTitle(n))+'</strong>'+
      '<span>'+esc(notifyTaskTitle(n))+'</span>'+
-     ((n.kind==="admin_message"||n.kind==="staff_encouragement"||n.kind==="appointment_overdue")&&n.payload?.body?'<small class="notify-message-preview">'+esc(String(n.payload.body).slice(0,90))+'</small>':"")+
+     ((n.kind==="admin_message"||n.kind==="staff_encouragement"||n.kind==="appointment_overdue"||n.kind==="meeting_shared_update")&&n.payload?.body?'<small class="notify-message-preview">'+esc(String(n.payload.body).slice(0,90))+'</small>':"")+
      '<small>'+esc(notificationDate(n.created_at))+'</small></span>'+
      (!n.read_at?'<span class="notify-unread-dot" aria-label="Okunmadı"></span>':"")+
     '</button>'+
@@ -1458,12 +1459,37 @@ async function openInboxTask(id){
   if(!found){toast("İlgili veli görüşmesi bulunamadı veya erişim yetkiniz yok.");return}
   setInboxOpen(false);void markNotificationRead(id);return;
  }
+ if(route==="meeting"&&n.kind==="meeting_shared_update"){
+  await markNotificationRead(id);
+  if(!current())return;
+  const detail=$("#notifyMessageDetail"), body=$("#notifyMessageBody");
+  detail.classList.remove("popup-fullscreen");activePopupNotificationId=null;
+  detail.querySelector(".notify-message-head strong").textContent="Toplantı bildirimi";
+  $("#notifyMessageTitle").textContent=n.title||"Toplantı bildirimi";
+  $("#notifyMessageSender").textContent="";
+  body.textContent=String(n.payload.body||"");
+  $("#notifyPopupImageLink")?.remove();$("#notifyPopupImage")?.remove();$("#notifyPersonSearchLink")?.remove();$("#notifyMeetingShareOpen")?.remove();
+  const go=document.createElement("button");go.type="button";go.id="notifyMeetingShareOpen";go.className="btn primary";
+  const target=n.payload.route;
+  go.textContent=({rsvp:"Davete yanıt ver",agenda:"Gündemi aç",decisions:"Kararları aç",minutes:"Tutanağı aç",certificate:"Onaylı belgeyi aç"})[target]||"Toplantıyı aç";
+  go.onclick=async()=>{
+   if(!current())return;
+   setInboxOpen(false);state.view="meetings";render();
+   try{
+    const ok=await (target==="rsvp"?meetings.openInvite(n.payload.meeting_id):meetings.openNotification(n.payload.meeting_id,target==="certificate"?n.payload.certificate_id:null,target));
+    if(!ok&&current())toast("Toplantı bulunamadı veya erişim yetkiniz yok.");
+   }catch{if(current())toast("Toplantı bağlantısı açılamadı.");}
+  };
+  body.after(go);detail.hidden=false;document.getElementById("notifyMessageClose")?.focus();
+  return;
+ }
  if(route==="meeting"){
   setInboxOpen(false);state.view="meetings";render();
-  const found=await (n.kind==="meeting_invite"?meetings.openInvite(n.payload.meeting_id):meetings.openNotification(n.payload.meeting_id));
+  const routeName=n.kind==="meeting_shared_update"?n.payload.route:n.kind==="meeting_invite"?"rsvp":n.kind==="meeting_minutes_review"?"minutes":n.kind==="meeting_decision_review"?"decisions":"overview";
+  const found=await (routeName==="rsvp"?meetings.openInvite(n.payload.meeting_id):meetings.openNotification(n.payload.meeting_id,routeName==="certificate"?n.payload.certificate_id:null,routeName));
   if(!current()||state.view!=="meetings")return;
   if(!found){toast("Toplantı bulunamadı veya erişim yetkiniz yok.");return;}
-  void markNotificationRead(id);document.getElementById("meetingDetail")?.scrollIntoView({behavior:"smooth",block:"start"});
+  void markNotificationRead(id);
   return;
  }
  if(n.kind==="appointment_overdue"&&n.payload?.appointment_id){
@@ -1484,6 +1510,7 @@ async function openInboxTask(id){
   if(!current())return;
   const detail=$("#notifyMessageDetail");
   detail.classList.remove("popup-fullscreen");
+  detail.querySelector(".notify-message-head strong").textContent=n.kind==="staff_encouragement"?"Teşvik Mesajı":"Admin Mesajı";$("#notifyMeetingShareOpen")?.remove();
   $("#notifyMessageTitle").textContent=n.title||(n.kind==="staff_encouragement"?"Teşvik Mesajı":"Admin mesajı");
   const messageBody=String(n.payload?.body||"");
   $("#notifyMessageBody").textContent=messageBody;
@@ -2263,6 +2290,21 @@ setupAccountMenu();const requestedView=new URLSearchParams(window.location.searc
  const id=new URLSearchParams(window.location.search).get("meeting");
  state.view="meetings";render();
  void meetings.openInvite(id).then(ok=>{if(!ok&&state.view==="meetings")toast("Davet bulunamadı veya erişim yetkiniz yok.");}).catch(()=>toast("Davet bağlantısı açılamadı."));
+}else if(requestedView==="toplanti-bildirim"){
+ const id=new URLSearchParams(window.location.search).get("bildirim"),uid=state.user?.id;
+ if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||"")){
+  void (async()=>{const {data,error}=await sb.from("user_notifications").select("id,task_id,kind,title,payload,read_at,created_at")
+    .eq("id",id).eq("workspace_id",WS).eq("recipient_id",uid).eq("kind","meeting_shared_update").is("dismissed_at",null).maybeSingle();
+   if(state.user?.id!==uid)return;
+   if(error||!data){toast("Toplantı bildirimi bulunamadı veya artık erişilebilir değil.");return;}
+   if(!state.userNotifications.some(n=>n.id===data.id))state.userNotifications.unshift(data);
+   setInboxOpen(true);void openInboxTask(id);
+  })().catch(()=>toast("Toplantı bildirimi açılamadı."));
+ }
+}else if(requestedView==="toplanti-paylasim"){
+ const p=new URLSearchParams(window.location.search);
+ state.view="meetings";render();
+ void meetings.openNotification(p.get("meeting"),null,p.get("bolum")).then(ok=>{if(!ok&&state.view==="meetings")toast("Toplantı bulunamadı veya erişim yetkiniz yok.");}).catch(()=>toast("Toplantı bağlantısı açılamadı."));
 }else if(requestedView==="tutanak"){
  const p=new URLSearchParams(window.location.search),mid=p.get("meeting"),cert=p.get("belge"),uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
  if(uuid.test(mid||"")&&uuid.test(cert||"")){
