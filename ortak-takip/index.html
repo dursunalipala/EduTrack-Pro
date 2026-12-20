@@ -1534,7 +1534,20 @@ async function openInboxTask(id){
    });
    return link;
   };
-  if(n.payload?.image_path){
+  // A staff door announcement can only open the shortcut landing page.
+  const targetSchoolDoor=n.kind==="admin_message"&&n.payload?.target_view==="school_door_shortcut";
+  const makeSchoolDoorLink=(id)=>{
+   const link=document.createElement("a");link.id=id;link.href="./kapi.html";
+   link.setAttribute("aria-label","Okul kapısı kısayolunu aç");
+   return link;
+  };
+  if(targetSchoolDoor){
+   const img=document.createElement("img");img.id="notifyPopupImage";img.alt="Ortak Takip · Okul Kapısı kısayolu";
+   img.style.cssText="max-width:100%;max-height:55vh;object-fit:contain;border-radius:12px;display:block;margin:12px auto";
+   img.src="./icons/okul-kapisi-paylas.png";
+   const link=makeSchoolDoorLink("notifyPopupImageLink");link.style.display="block";link.append(img);$("#notifyMessageBody").before(link);
+   const button=makeSchoolDoorLink("notifyPersonSearchLink");button.className="btn primary";button.textContent="Kapı kısayolunu aç →";button.style.display="inline-block";$("#notifyMessageBody").after(button);
+  }else if(n.payload?.image_path){
    const {data:imgData,error:imgError}=await sb.storage.from("popup-announcements").createSignedUrl(n.payload.image_path,120);
    if(!current())return;
    if(!imgError&&imgData?.signedUrl){
