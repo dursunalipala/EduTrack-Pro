@@ -711,6 +711,7 @@ body *{visibility:hidden!important}
 .meeting-invite-response{background:#eff7fa;border:1px solid #cbdfe9;border-radius:12px;margin-top:12px;padding:14px;color:#1d384d}.meeting-invite-title{font-size:1.18rem;font-weight:700;margin:0}.meeting-invite-response button[aria-pressed=true]{outline:2px solid #16815a;outline-offset:2px}
 .meeting-item-actions{display:flex;align-items:center;gap:6px}.meeting-item-actions [hidden]{display:none!important}.meeting-item-edit{width:100%;padding:8px 0}.meeting-item-edit label{width:100%}.meeting-item-edit textarea{min-height:95px}.meeting-items li:has(.meeting-item-edit){flex-wrap:wrap}.meeting-alert p{margin:6px 0}
 .meeting-share-fields{display:grid;gap:8px;margin-top:12px}.meeting-share-fields label{display:grid;gap:4px}.meeting-share-fields textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}.meeting-share-fields p{margin:0}.meeting-share [role=status]{overflow-wrap:anywhere}
+.meeting-decision-task-form{width:100%;padding:8px 0}.meeting-decision-task-form label,.meeting-decision-task-form select{width:100%;min-width:0}.meeting-decision-task-form p{width:100%;margin:4px 0}.meeting-items li:has(.meeting-decision-task-form){flex-wrap:wrap}
 .meeting-ai-panel{margin:12px 0;padding:14px;border:1px solid #dce5ef;border-radius:15px;background:var(--card,#fff)}.meeting-ai-head,.meeting-ai-item{display:flex;align-items:center;justify-content:space-between;gap:12px}.meeting-ai-head strong{font-size:15px}.meeting-ai-head p,.meeting-ai-item small{display:block;margin:4px 0;color:#64748b;font-size:12px}.meeting-ai-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.meeting-ai-stats span{padding:7px 10px;background:#f3f6fa;border-radius:9px;font-size:12px}.meeting-ai-body{border-top:1px solid #e2e8f0;margin-top:12px;padding-top:10px}.meeting-ai-item{padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin:7px 0;min-width:0}.meeting-ai-item>div{min-width:0;overflow-wrap:anywhere}@media(max-width:600px){.meeting-ai-panel{padding:11px}.meeting-ai-head strong{font-size:13px}.meeting-ai-head button{font-size:12px}.meeting-ai-stats span{flex:1 1 auto;text-align:center}}
 </style><style>
 .hr-ai-panel{margin:12px 0;padding:14px;border:1px solid #dce5ef;border-radius:15px;background:var(--card,#fff);min-width:0}
@@ -886,7 +887,7 @@ import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
 import {createEducationModule} from "./education-module.js?v=20261217-icmal-inbox-1";
-import {createMeetingModule} from "./meeting-module.js?v=20261220-meeting-scenarios1";
+import {createMeetingModule} from "./meeting-module.js?v=20261220-meeting-decision-task1";
 import {readMebCalendar} from "./meb-calendar-reader.js";
 const URL="https://gnwliizxuryfnpqrynym.supabase.co",KEY="sb_publishable_nNQjagytmTUtlvUL6MYOmw_UQJANk3C";
 // Earlier builds kept the session in localStorage. Clear only that legacy token;
