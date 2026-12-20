@@ -1,0 +1,10 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {createDoorShortcutAction} from "./school-door-shortcut.mjs";
+function fake({access=true, permission=true,fail=false}={}){const calls=[],enabled=[],state=[];let ms=0,isAllowed=access;const u=createDoorShortcutAction({invoke:async b=>{calls.push(b);if(b.action==="inspect")return {data:{enabled:permission}};if(fail)throw Error("network");return {data:{accepted:true}};},allowed:()=>isAllowed,notice:s=>state.push(s),setEnabled:b=>enabled.push(b),uuid:()=>"synthetic-request",now:()=>ms});return {u,calls,enabled,state,setAccess:v=>isAllowed=v,setTime:v=>ms=v};}
+test("opening the link queries permission, never opens",async()=>{const x=fake();await x.u.probe();assert.deepEqual(x.calls,[{action:"inspect"}]);assert.equal(x.enabled.at(-1),true);});
+test("denied access never sends",async()=>{const x=fake({access:false});await x.u.probe();await x.u.press();assert.equal(x.calls.length,0);});
+test("unentitled staff cannot send",async()=>{const x=fake({permission:false});await x.u.probe();await x.u.press();assert.equal(x.calls.length,1);assert.equal(x.enabled.at(-1),false);});
+test("one deliberate press sends exactly one open; no double-send",async()=>{const x=fake();await x.u.probe();await Promise.all([x.u.press(),x.u.press()]);assert.deepEqual(x.calls,[{action:"inspect"},{action:"open",key:"synthetic-request"}]);});
+test("expired or locked session after opening shortcut is denied",async()=>{const x=fake();await x.u.probe();x.setAccess(false);await x.u.press();assert.equal(x.calls.length,1);});
+test("an ambiguous network result does not automatically retry",async()=>{const x=fake({fail:true});await x.u.probe();await x.u.press();assert.match(x.state.at(-1),/doğrulanamadı/);await x.u.press();assert.equal(x.calls.length,2);});
+test("cooldown permits another intentional press only after 60s",async()=>{const x=fake();await x.u.probe();await x.u.press();x.setTime(59000);x.u.unlockAfterWait();await x.u.press();assert.equal(x.calls.length,2);x.setTime(60000);x.u.unlockAfterWait();await x.u.press();assert.equal(x.calls.length,3);});
