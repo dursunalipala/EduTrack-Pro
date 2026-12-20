@@ -74,16 +74,22 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   const [ag,de,di]=await Promise.all([sb.from("meeting_agenda").select("id,title,status").eq("meeting_id",id).order("sort_order"),sb.from("meeting_decisions").select("id,decision_text,status,due_date").eq("meeting_id",id),sb.from("meeting_directives").select("id,directive_text,status,due_date").eq("meeting_id",id)]);
   if(!el.isConnected||selected!==id)return;
   const currentMeeting=rows.find(x=>x.id===id);
-  const items=(list,field,names)=>list.map(x=>'<li><span>'+e(x[field])+'</span><small class="meeting-pill">'+e(names[x.status]||"Durum belirtilmedi")+'</small></li>').join("");
+  const items=(list,field,names,kind)=>list.map(x=>'<li><span>'+e(x[field])+'</span><div class="meeting-item-actions"><small class="meeting-pill">'+e(names[x.status]||"Durum belirtilmedi")+'</small>'+
+   (canManage()&&(kind==="agenda"||(kind==="decision"&&x.status==="draft"))?'<button type="button" class="btn sm" hidden data-revise-kind="'+kind+'" data-revise-id="'+e(x.id)+'" aria-label="'+(kind==="agenda"?"Gündem maddesini düzenle":"Karar taslağını düzenle")+'">Düzenle</button>':'')+'</div></li>').join("");
   const failed=ag.error||de.error||di.error;
   el.innerHTML='<div class="meeting-card-head"><div><h3 tabindex="-1" id="meetingDetailTitle">'+e(currentMeeting?.title||"Toplantı ayrıntıları")+'</h3><span>'+e(statusNames[currentMeeting?.status]||"")+'</span></div><button type="button" class="btn sm" id="meetingClose">Kapat</button></div>'+
    '<nav class="meeting-jump" aria-label="Toplantı bölümleri"><button type="button" class="btn sm" data-meeting-jump="meetingAgenda">Gündem</button><button type="button" class="btn sm" data-meeting-jump="meetingDecisions">Kararlar</button><button type="button" class="btn sm" data-meeting-jump="meetingCollaboration">Davet / Yoklama</button><button type="button" class="btn sm" data-meeting-jump="meetingMinutes">Tutanak</button><button type="button" class="btn sm" data-meeting-jump="meetingShare">Paylaşım</button>'+(archiveEnabled?'<button type="button" class="btn sm" data-meeting-jump="meetingManagement">İşlemler</button>':'')+'</nav>'+
    (failed?'<p class="meeting-alert" role="status">Bazı toplantı bilgileri yüklenemedi. Toplantıyı yeniden açın.</p>':'')+
-   '<section class="meeting-minutes" id="meetingAgenda"><h4>Gündem önerileri</h4>'+(ag.data?.length?'<ul class="meeting-items">'+items(ag.data,"title",agendaNames)+'</ul>':'<p>Henüz gündem önerisi yok.</p>')+'<form id="meetingAgendaForm"><input aria-label="Yeni gündem önerisi" name="title" required minlength="3" maxlength="240" placeholder="Yeni gündem önerisi"><button class="btn primary">Gündem ekle</button></form></section>'+
-   '<section class="meeting-minutes" id="meetingDecisions"><h4>Kararlar</h4>'+(de.data?.length?'<ul class="meeting-items">'+items(de.data,"decision_text",decisionNames)+'</ul>':'<p>Henüz karar kaydı yok.</p>')+(canManage()?'<form id="meetingDecisionForm"><label>Yeni karar taslağı<textarea name="decision_text" required minlength="3" rows="2"></textarea></label><label>Son tarih<input name="due_date" type="date"></label><button class="btn primary">Karar taslağını kaydet</button></form>':'')+'</section>'+
+   '<section class="meeting-minutes" id="meetingAgenda"><h4>Gündem önerileri</h4>'+(ag.data?.length?'<ul class="meeting-items">'+items(ag.data,"title",agendaNames,"agenda")+'</ul>':'<p>Henüz gündem önerisi yok.</p>')+'<form id="meetingAgendaForm"><input aria-label="Yeni gündem önerisi" name="title" required minlength="3" maxlength="240" placeholder="Yeni gündem önerisi"><button class="btn primary">Gündem ekle</button></form></section>'+
+   '<section class="meeting-minutes" id="meetingDecisions"><h4>Kararlar</h4>'+(de.data?.length?'<ul class="meeting-items">'+items(de.data,"decision_text",decisionNames,"decision")+'</ul>':'<p>Henüz karar kaydı yok.</p>')+(canManage()?'<form id="meetingDecisionForm"><label>Yeni karar taslağı<textarea name="decision_text" required minlength="3" rows="2"></textarea></label><label>Son tarih<input name="due_date" type="date"></label><button class="btn primary">Karar taslağını kaydet</button></form>':'')+'</section>'+
    '<details class="meeting-minutes"><summary>MEM talimatları'+(di.data?.length?' · '+di.data.length:'')+'</summary>'+(di.data?.length?'<ul class="meeting-items">'+items(di.data,"directive_text",decisionNames)+'</ul>':'<p>Talimat kaydı yok.</p>')+'</details>';
   el.querySelectorAll("[data-meeting-jump]").forEach(button=>button.onclick=()=>{const target=document.getElementById(button.dataset.meetingJump);if(target?.tagName==="DETAILS")target.open=true;target?.scrollIntoView({block:"start"});});
   if(jumpToDetail){jumpToDetail=false;el.scrollIntoView({block:"start"});el.querySelector("#meetingDetailTitle")?.focus({preventScroll:true});}
+  el.querySelectorAll("[data-revise-id]").forEach(button=>button.onclick=()=>{
+   const kind=button.dataset.reviseKind;
+   const item=(kind==="agenda"?ag.data:de.data)?.find(x=>x.id===button.dataset.reviseId);
+   if(item)editMeetingItem(id,kind,item,button,el);
+  });
    collaboration(id,el,de.data||[],currentMeeting).catch(()=>{if(selected===id)toast("Katılımcı ve karar bilgileri yüklenemedi.");});
   minutesReview(id,el).catch(()=>{if(selected===id)toast("Tutanak bilgileri yüklenemedi.");});
   if(currentMeeting){
@@ -174,6 +180,37 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   el.querySelector("#meetingAgendaForm").onsubmit=async ev=>{ev.preventDefault();const title=new FormData(ev.target).get("title");const {error}=await sb.from("meeting_agenda").insert({meeting_id:id,proposed_by:state.user.id,title:String(title).trim()});if(error)toast(error.message);else{toast("Gündem önerisi eklendi");loadDetail(id)}};
  }
 
+ function editMeetingItem(id,kind,item,button,host){
+  if(button.hidden||selected!==id)return;
+  host.querySelector(".meeting-item-edit")?.remove();
+  const agenda=kind==="agenda", old=agenda?item.title:item.decision_text;
+  const form=document.createElement("form");form.className="meeting-item-edit";
+  form.innerHTML='<label>'+(agenda?'Gündem maddesi':'Karar taslağı')+'<textarea name="revisionText" rows="4" required minlength="3" maxlength="'+(agenda?240:12000)+'"></textarea></label>'+
+   (agenda?'':'<label>Son tarih<input name="revisionDue" type="date"></label>')+
+   '<div class="meeting-actions"><button class="btn primary" type="submit">Değişikliği kaydet</button><button class="btn" type="button" data-edit-cancel>Vazgeç</button></div><p class="meeting-muted" role="status"></p>';
+  button.closest("li").append(form);const input=form.elements.namedItem("revisionText"), due=form.elements.namedItem("revisionDue"), status=form.querySelector("[role=status]");
+  input.value=old;if(due)due.value=item.due_date||"";input.focus();
+  form.querySelector("[data-edit-cancel]").onclick=()=>{form.remove();button.focus();};
+  form.onsubmit=async event=>{
+   event.preventDefault();const next=input.value.trim(),when=due?.value||null,submit=form.querySelector("button[type=submit]");
+   if(submit.disabled)return;
+   if(next===old&&(item.due_date||null)===when){status.textContent="Değişiklik yok.";return;}
+   const minuteInput=host.querySelector("#meetingMinutesForm textarea[name=draft_text]");
+   if(minuteInput&&minuteInput.value!==minuteInput.defaultValue){status.textContent="Önce açık tutanak taslağındaki değişikliği kaydedin.";return;}
+   if(host.querySelectorAll(".meeting-item-edit").length!==1)return;
+   submit.disabled=true;status.textContent="Kaydediliyor…";
+   try{
+    const result=await sb.rpc("meeting_revise_item_v1",{p_meeting:id,p_kind:kind,p_id:item.id,p_data:{text:next,expectedText:old,due:when,expectedDue:item.due_date||null}});
+    if(!form.isConnected||selected!==id)return;
+    if(result.error){status.textContent=result.error.message||"Değişiklik kaydedilemedi.";return;}
+    const reset=result.data?.minutesReset||result.data?.decisionReset;
+    toast(reset?"Değişiklik kaydedildi. Önceki oylama kapandı; güncel metni yeniden onaya sunun.":"Değişiklik kaydedildi. Tutanak metni otomatik değiştirilmedi.");
+    await loadDetail(id);
+    if(selected===id)document.getElementById(agenda?"meetingAgenda":"meetingDecisions")?.scrollIntoView({block:"start"});
+   }catch{if(form.isConnected)status.textContent="Değişiklik kaydedilemedi. Tekrar deneyin.";}
+   finally{if(form.isConnected)submit.disabled=false;}
+  };
+ }
  async function minutesReview(id,host){
   const panel=document.createElement("section");panel.className="meeting-minutes";panel.id="meetingMinutes";
   panel.innerHTML='<h4>Toplantı tutanağı</h4><p role="status">Yükleniyor…</p>';host.append(panel);
@@ -185,9 +222,12 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   const model=loaded.data||{}, review=model.review, saved=model.draft||"";
   const isFinal=model.finalText!==null&&model.finalText!==undefined;
   const canEdit=!!model.manage&&!isFinal;
+  if(canEdit)host.querySelectorAll("[data-revise-id]").forEach(button=>button.hidden=false);
+  const needsRevision=canEdit&&(review?.votes||[]).some(z=>z.choice==="change"||z.choice==="oppose");
   const mine=review?.votes.find(z=>z.id===state.user.id);
   const labels={pending:"Yanıt bekleniyor",approve:"Onayladı",change:"Düzenleme istedi",oppose:"İtiraz etti"};
   panel.innerHTML='<h4>Toplantı tutanağı</h4>'+
+   (needsRevision?'<div class="meeting-alert" role="status"><strong>Düzenleme önerisi veya itiraz var.</strong><p>Gerekçeler aşağıda. Gündemi ve karar taslaklarını düzenleyebilir, tutanak metnini burada güncelleyebilirsiniz. Yeni sürümü daha sonra yeniden onaya sunun.</p><div class="meeting-actions"><button type="button" class="btn sm" data-revise-jump="meetingAgenda">Gündemi düzenle</button><button type="button" class="btn sm" data-revise-jump="meetingDecisions">Kararları düzenle</button></div></div>':'')+
    (isFinal?'<div class="meeting-approved"><strong>'+(model.legacy?'Önceki akışta onaylı · katılımcı oyları doğrulanmadı':'Nihai onaylı tutanak')+'</strong><p class="meeting-minute-text">'+e(model.finalText)+'</p></div>':
     (canEdit?'<form id="meetingMinutesForm"><label>Tutanak taslağı<textarea name="draft_text" rows="7" maxlength="30000" required placeholder="Tutanak taslağını buraya yazın.">'+e(saved)+'</textarea></label><div class="meeting-actions"><button class="btn" type="submit">Taslağı kaydet</button></div></form>':'')+
     (canEdit||review?'<p class="meeting-muted">Taslak, tüm katılımcılar aynı sürümü onayladıktan ve yönetici kesinleştirdikten sonra nihai olur.</p>':'<p class="meeting-muted">Henüz onaya açılmış tutanak yok.</p>')+
@@ -203,6 +243,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   }else if(focusCertificate){
    panel.innerHTML='<h4>Belge doğrulama</h4><p role="status">Kesinleşmiş belge bulunamadı veya erişim yetkiniz yok.</p>';
   }
+  panel.querySelectorAll("[data-revise-jump]").forEach(button=>button.onclick=()=>document.getElementById(button.dataset.reviseJump)?.scrollIntoView({block:"start"}));
   const minutesForm=panel.querySelector("#meetingMinutesForm"), source=minutesForm?.elements.namedItem("draft_text");
   const publish=panel.querySelector("[data-min-publish]"), final=panel.querySelector("[data-min-final]");
   let working=false;
@@ -424,9 +465,9 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
      for(const [k,label] of [["approve","Onaylıyorum"],["change","Düzenleme öner"],["oppose","İtiraz et"]])button(a,label,e=>{if(k!=="approve"&&note.value.trim().length<3){toast("Önerinizi veya itiraz gerekçenizi yazın.");note.focus();return}perform("vote",{reviewId:r.id,choice:k,note:note.value.trim()},e.currentTarget)});
     }
     if(model.manage&&d.status==="draft"&&attendanceOpen){
-     const l=el("label",r?"Gözden geçirilmiş karar metni":"Katılımcılara sunulacak metin"), draft=el("textarea");draft.rows=3;draft.maxLength=12000;draft.value=d.decision_text;l.append(draft);card.append(l);
      const a=bar(card);
-     button(a,r?"Yeni sürüm olarak sun":"Katılanlara sun",e=>{if(!confirm("Yoklamada Katıldı olarak işaretlenen kişilere bu karar taslağı gönderilsin mi? Yeni sürüm önceki yanıtları yeni sürüme taşımaz."))return;perform("publish",{decisionId:d.id,previousReviewId:r?.id||null,draft:draft.value.trim()},e.currentTarget)});
+     button(a,"Karar taslağını düzenle",()=>{const target=[...host.querySelectorAll("[data-revise-kind=decision]")].find(x=>x.dataset.reviseId===d.id&&!x.hidden);if(target){target.scrollIntoView({block:"center"});target.click();}else toast("Bu karar taslağı düzenlemeye açık değil.");});
+     button(a,r?"Yeniden onaya sun":"Katılanlara sun",e=>{if(!confirm("Kayıtlı karar taslağı yoklamada Katıldı olarak işaretlenen kişilere gönderilsin mi? Yeni sürüm önceki yanıtları taşımaz."))return;perform("publish",{decisionId:d.id,previousReviewId:r?.id||null},e.currentTarget);});
      if(r?.status==="open"){
       const ready=r.responses.length>0&&r.responses.every(x=>x.choice==="approve");
       const b=button(a,"Nihai onay ver",e=>{if(ready&&confirm("Katılımcıların onayladığı bu sürüm nihai karar olarak kaydedilsin mi?"))perform("finalize",{reviewId:r.id},e.currentTarget)});
