@@ -9,9 +9,19 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  const e=x=>esc(String(x??""));
  const fmt=x=>x?new Date(x).toLocaleString("tr-TR",{dateStyle:"medium",timeStyle:"short"}):"Tarih belirlenmedi";
  const canCreate=()=>["owner","manager","member"].includes(state.role);
+ const settle=async(run,millis,fallback)=>{
+  let timer;
+  try{return await Promise.race([Promise.resolve().then(run),new Promise(resolve=>{timer=setTimeout(()=>resolve(fallback),millis);})]);}
+  catch{return fallback;}
+  finally{clearTimeout(timer);}
+ };
  async function refresh(){
   if(loading)return;loading=true;
-  const [{data,error}, archive]=await Promise.all([sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100),state.role==="owner"?archiveCall("capability").catch(()=>null):null]);
+  const unavailable={data:null,error:{message:"Toplantı listesi zamanında alınamadı."}};
+  const [{data,error},archive]=await Promise.all([
+   settle(()=>sb.from("meetings").select("id,title,type,status,starts_at,location,meeting_url,description,created_by").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100),9000,unavailable),
+   state.role==="owner"?settle(()=>archiveCall("capability"),2200,null):null
+  ]);
   archiveEnabled=archive?.data?.enabled===true;
   loading=false;problem=error?.message||"";rows=data||[];if(focusRow?.id===selected&&!rows.some(x=>x.id===selected))rows.unshift(focusRow);
   if(!problem&&canManage())state.meetingDigest={loaded:true,requested:rows.filter(x=>x.status==="requested").length,minutesPending:rows.filter(x=>x.status==="minutes_pending").length,overdue:rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)<new Date()).length,upcoming:rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)>=new Date()&&new Date(x.starts_at)<=new Date(Date.now()+7*86400000)).length};
@@ -22,7 +32,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
  function paint(){
   const root=document.getElementById("meetingRoot");if(!root)return;
   root.innerHTML='<div class="meeting-toolbar"><div><h2>Toplantı ve Karar Merkezi</h2><p>Toplantı talepleri, gündemler, kararlar ve MEM talimatları</p></div>'+(canCreate()?'<button class="btn primary" id="meetingNew">+ Toplantı Talebi</button>':'')+(archiveEnabled?'<button class="btn sm" type="button" id="meetingArchiveToggle" aria-expanded="'+showArchive+'">'+(showArchive?'Silinenleri kapat':'Silinen toplantılar')+'</button>':'')+'</div>'+
-  (problem?'<div class="meeting-alert">Toplantı verileri henüz kullanılamıyor. Veritabanı kurulumu ve erişim izinleri kontrol edilmeli.<small>'+e(problem)+'</small></div>':'')+
+  (problem?'<div class="meeting-alert">Toplantı verileri henüz kullanılamıyor. Veritabanı kurulumu ve erişim izinleri kontrol edilmeli.<small>'+e(problem)+'</small><button type="button" class="btn sm" id="meetingRetry">Tekrar dene</button></div>':'')+
   '<div class="meeting-stats"><div><b>'+rows.length+'</b><span>Toplantı</span></div><div><b>'+rows.filter(x=>x.status==="requested").length+'</b><span>Talep</span></div><div><b>'+rows.filter(x=>x.status==="scheduled").length+'</b><span>Planlanan</span></div><div><b>'+rows.filter(x=>x.type==="mem").length+'</b><span>MEM</span></div></div>'+
   '<section class="meeting-ai-panel" aria-label="Toplantı karar asistanı"><div class="meeting-ai-head"><div><strong>✦ Toplantı ve Karar Asistanı</strong><p>Açık toplantı talepleri ve bekleyen tutanaklar</p></div><button type="button" class="btn sm" id="meetingAiToggle" aria-expanded="'+aiOpen+'">'+(aiOpen?'Daralt −':'Önerileri göster +')+'</button></div>'+
   '<div class="meeting-ai-stats"><span><b>'+rows.filter(x=>x.status==="requested").length+'</b> talep</span><span><b>'+rows.filter(x=>x.status==="minutes_pending").length+'</b> tutanak bekliyor</span><span><b>'+rows.filter(x=>x.status==="scheduled"&&x.starts_at&&new Date(x.starts_at)<new Date()).length+'</b> tarihi geçmiş plan</span></div>'+
@@ -30,6 +40,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   '<div class="meeting-cards">'+(rows.length?rows.map(x=>'<article class="meeting-card"><div class="meeting-card-head"><strong>'+e(x.title)+'</strong><span>'+e(types[x.type]||x.type)+'</span></div><p>'+e(fmt(x.starts_at))+' · '+e(x.location||"Yer belirtilmedi")+'</p><p>Durum: '+e(statusNames[x.status]||x.status)+'</p><div class="meeting-actions"><button class="btn sm" data-meeting-open="'+e(x.id)+'">Gündem / Kararlar</button>'+(x.meeting_url?'<a class="btn sm" target="_blank" rel="noopener noreferrer" href="'+e(x.meeting_url)+'">Toplantıya katıl</a>':'')+'</div></article>').join(""):'<div class="meeting-empty">Henüz erişebildiğiniz bir toplantı kaydı bulunmuyor.</div>')+'</div>'+
   (showArchive&&archiveEnabled?'<section class="meeting-share"><h3>Silinen toplantılar</h3><p class="meeting-muted">Bu kayıtlar ana listede görünmez ve geri alınabilir.</p>'+(archivedRows.length?archivedRows.map(x=>'<div class="meeting-archive-row"><strong>'+e(x.title)+'</strong><button type="button" class="btn sm" data-restore-meeting="'+e(x.id)+'">Geri yükle</button></div>').join(""):'<p>Silinen toplantı yok.</p>')+'</section>':'')+
   (selected?'<div id="meetingDetail" class="meeting-detail"></div>':'');
+  root.querySelector("#meetingRetry")?.addEventListener("click",refresh);
   root.querySelector("#meetingAiToggle")?.addEventListener("click",()=>{aiOpen=!aiOpen;paint()});
   root.querySelectorAll("[data-meeting-ai-open]").forEach(b=>b.addEventListener("click",()=>openDetail(b.dataset.meetingAiOpen)));
   root.querySelector("#meetingNew")?.addEventListener("click",openForm);
