@@ -1,4 +1,34 @@
-export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
+export function meetingMinutesPdfSpec(c,verifyUrl,dt){
+ const text=x=>String(x??"");
+ const paras=text(c.text).replace(/\r\n?/g,"\n").split(/\n\s*\n/).map(text=>({text,margin:[0,0,0,9]}));
+ const rows=c.signatures.map(a=>[{text:text(a.name),bold:true},dt(a.approvedAt),{text:text(a.id),fontSize:8,color:"#304b63"}]);
+ return {
+  pageSize:"A4",pageMargins:[42,40,42,43],
+  info:{title:"Toplantı Tutanağı",author:text(c.issuer),subject:"Ortak Takip · Uygulama içi onay belgesi"},
+  defaultStyle:{font:"Roboto",fontSize:10.5,lineHeight:1.3,color:"#18334a"},
+  styles:{section:{fontSize:13,bold:true,color:"#123f56",margin:[0,14,0,6]},muted:{fontSize:8.5,color:"#39566d"}},
+  footer:(page,total)=>({columns:[{text:"Ortak Takip · Tutanak",style:"muted"},{text:page+" / "+total,alignment:"right",style:"muted"}],margin:[42,11]}),
+  content:[
+   {text:text(c.issuer),fontSize:13,bold:true,color:"#155776",margin:[0,0,0,8]},
+   {text:"Toplantı Tutanağı",fontSize:25,bold:true,margin:[0,0,0,3]},
+   {text:text(c.title),fontSize:15,bold:true,margin:[0,0,0,11]},
+   {table:{widths:[118,"*"],body:[
+    [{text:"Belge kimliği",bold:true},text(c.id)],
+    [{text:"Sürüm",bold:true},text(c.version)],
+    [{text:"Toplantı",bold:true},dt(c.meetingAt)],
+    [{text:"Kesinleştiren",bold:true},text(c.finalName)+" · "+dt(c.finalAt)]
+   ]},layout:"lightHorizontalLines"},
+   {text:"Onaylanan tutanak",style:"section"},...paras,
+   {text:"Katılımcı onay kayıtları",style:"section"},
+   {table:{headerRows:1,widths:["*",126,173],body:[
+    ["Katılımcı","Onay tarihi","Onay kimliği"].map(text=>({text,bold:true,fillColor:"#e6f0f5"})),...rows
+   ]},layout:"lightHorizontalLines"},
+   {text:"Onaylar Ortak Takip hesapları üzerinden kaydedilmiştir. Bu belge güvenli elektronik imza veya ıslak imza yerine geçmez.",style:"muted",margin:[0,13,0,6]},
+   {text:"Belgeyi Ortak Takip’te doğrula (yetkili giriş gerekir)",color:"#155776",decoration:"underline",link:verifyUrl},
+  ]
+ };
+}
+export function createMeetingModule({sb,WS,state,esc,toast,onAskAI,loadPdfMake}){
  const types={board:"Yönetim Kurulu",partners:"Ortaklar",school_management:"Okul Yönetimi",teachers:"Öğretmenler Kurulu",department:"Zümre / Kurul",mem:"MEM Müdürler Toplantısı",other:"Diğer"};
  let rows=[],selected=null,focusRow=null,focusCertificate=null,focusSection=null,focusInvite=false,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
  const statusNames={requested:"Talep Edildi",scheduled:"Planlandı",in_progress:"Devam Ediyor",minutes_pending:"Tutanak Bekleniyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
@@ -478,7 +508,8 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    '<p class="meeting-cert-note">Onaylar Ortak Takip hesapları üzerinden kaydedilmiştir. Bu belge güvenli elektronik imza veya ıslak imza yerine geçmez.</p>';
   section.innerHTML='<h4>Dijital onay belgesi</h4><p role="status" class="meeting-cert-status">Ortak Takip’te doğrulandı · '+e(c.signatures.length)+' katılımcı onayı</p>'+doc+
    (linked?'<h3>Onaylanan tutanak</h3><p class="meeting-minute-text">'+e(c.text)+'</p>':'')+
-   '<div class="meeting-actions"><button type="button" class="btn primary" data-certificate-share>Paylaş</button><button type="button" class="btn" data-certificate-copy>Bağlantıyı kopyala</button><button type="button" class="btn" data-certificate-print>Yazdır / PDF kaydet</button></div>'+
+   '<div class="meeting-actions"><button type="button" class="btn primary" data-certificate-share>Paylaş</button><button type="button" class="btn" data-certificate-copy>Bağlantıyı kopyala</button><button type="button" class="btn" data-certificate-print>PDF hazırla</button></div>'+
+   '<div data-certificate-pdf-actions class="meeting-actions" hidden></div><p data-certificate-pdf-status class="meeting-muted" role="status" aria-live="polite"></p>'+
    '<p class="meeting-muted">Bağlantı sadece yetkili Ortak Takip hesaplarında açılır. PDF bir dosya olarak dışarı aktarılabilir; yalnızca yetkili kişilere iletin.</p>';
   const status=section.querySelector("[role=status]");
   const showLink=()=>{
@@ -492,16 +523,29 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    try{await navigator.share({title:"Ortak Takip | Onaylı toplantı tutanağı",url:url.href});}
    catch(err){if(err?.name!=="AbortError")await copy();}
   };
-  section.querySelector("[data-certificate-print]").onclick=()=>{
-   if(document.body.classList.contains("meeting-printing"))return;
-   const printable=document.createElement("article");printable.className="meeting-print-sheet";
-   printable.innerHTML=doc+'<h3>Onaylanan tutanak</h3><p class="meeting-minute-text">'+e(c.text)+'</p>'+
-    '<p class="meeting-cert-note">Belgeyi doğrulamak için (yetkili giriş gerekir):<br><a href="'+e(url.href)+'">'+e(url.href)+'</a></p>';
-   document.body.append(printable);document.body.classList.add("meeting-printing");
-   const cleanup=()=>{document.body.classList.remove("meeting-printing");printable.remove();window.removeEventListener("afterprint",cleanup);};
-   window.addEventListener("afterprint",cleanup,{once:true});
-   try{window.print();}catch{cleanup();status.textContent="Yazdırma başlatılamadı. Bağlantıyı kullanabilirsiniz.";}
-   setTimeout(cleanup,120000);
+  const pdfButton=section.querySelector("[data-certificate-print]");
+  const pdfArea=section.querySelector("[data-certificate-pdf-actions]"), pdfStatus=section.querySelector("[data-certificate-pdf-status]");
+  pdfButton.onclick=async()=>{
+   if(pdfButton.disabled)return;
+   pdfButton.disabled=true;pdfStatus.textContent="PDF hazırlanıyor…";
+   try{
+    const maker=await settle(()=>loadPdfMake(),15000,null);
+    if(!section.isConnected||selected!==id)return;
+    if(!maker)throw Error("PDF kitaplığı yüklenemedi.");
+    const spec=meetingMinutesPdfSpec(c,url.href,stamp);
+    const blob=await settle(()=>new Promise(resolve=>maker.createPdf(spec).getBlob(resolve)),18000,null);
+    if(!section.isConnected||selected!==id)return;
+    if(!blob||blob.size<1024||(await blob.slice(0,5).text())!=="%PDF-")throw Error("Geçerli PDF oluşturulamadı.");
+    const blobUrl=URL.createObjectURL(blob);
+    const preview=document.createElement("a");preview.className="btn";preview.href=blobUrl;preview.target="_blank";preview.rel="noopener";preview.textContent="PDF’yi aç / yazdır";
+    const save=document.createElement("a");save.className="btn primary";save.href=blobUrl;save.download="Elit-Koleji-Tutanak-"+String(c.id).slice(0,8)+".pdf";save.textContent="PDF indir";
+    pdfArea.replaceChildren(preview,save);pdfArea.hidden=false;
+    pdfStatus.textContent="PDF hazır. Yazdırmak için PDF’yi açıp görüntüleyicinin Yazdır seçeneğini kullanın.";
+    pdfButton.hidden=true;
+    const observe=new MutationObserver(()=>{if(!section.isConnected){observe.disconnect();setTimeout(()=>URL.revokeObjectURL(blobUrl),60000);}});
+    observe.observe(document.body,{childList:true,subtree:true});
+   }catch{if(section.isConnected)pdfStatus.textContent="PDF hazırlanamadı. Bağlantınızı kontrol edip yeniden deneyin.";}
+   finally{if(section.isConnected)pdfButton.disabled=false;}
   };
   if(linked)panel.scrollIntoView({block:"start"});
  }
