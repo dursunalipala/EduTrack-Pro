@@ -35,11 +35,11 @@ export function createDoorHandler({env,transport=fetch}){
    data=JSON.parse(input+dec.decode());
   }catch{return respond(400,{code:"input"});}
   if(!data||typeof data!=="object"||Array.isArray(data))return respond(400,{code:"input"});
-  const cfg={device:env("ELIT_DOOR_TUYA_DEVICE"),client:env("ELIT_DOOR_TUYA_CLIENT"),secret:env("ELIT_DOOR_TUYA_SECRET"),dp:env("ELIT_DOOR_TUYA_SWITCH_CODE"),open:env("ELIT_DOOR_TUYA_OPEN_VALUE")};
-  const enabled=env("ELIT_DOOR_CONTROL_ENABLED")==="true"&&env("ELIT_DOOR_CONTROL_MODE")==="verified_explicit_on_off"&&!!service
-   &&/^[a-zA-Z0-9_-]{8,64}$/.test(cfg.device||"")&&/^[a-z][a-z0-9_]{0,47}$/.test(cfg.dp||"")&&(cfg.open==="true"||cfg.open==="false")&&!!cfg.client&&!!cfg.secret;
+  const cfg={device:env("ELIT_DOOR_TUYA_DEVICE"),client:env("ELIT_DOOR_TUYA_CLIENT"),secret:env("ELIT_DOOR_TUYA_SECRET"),dp:env("ELIT_DOOR_TUYA_SWITCH_CODE"),trigger:env("ELIT_DOOR_TUYA_TRIGGER_VALUE")};
+  const enabled=env("ELIT_DOOR_CONTROL_ENABLED")==="true"&&env("ELIT_DOOR_CONTROL_MODE")==="verified_native_single_trigger"&&!!service
+   &&/^[a-zA-Z0-9_-]{8,64}$/.test(cfg.device||"")&&/^[a-z][a-z0-9_]{0,47}$/.test(cfg.dp||"")&&(cfg.trigger==="true"||cfg.trigger==="false")&&!!cfg.client&&!!cfg.secret;
   if(data.action==="inspect"&&Object.keys(data).length===1)return respond(200,{enabled});
-  if(!["open","close"].includes(data.action)||!uuid.test(data.key||"")||Object.keys(data).length!==2)return respond(400,{code:"input"});
+  if(data.action!=="open"||!uuid.test(data.key||"")||Object.keys(data).length!==2)return respond(400,{code:"input"});
   if(!enabled)return respond(503,{code:"disabled"});
   const audit=async (name,body)=>{
    const ans=await request(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:service,authorization:"Bearer "+service,"content-type":"application/json"},body:JSON.stringify(body)});
@@ -56,7 +56,7 @@ export function createDoorHandler({env,transport=fetch}){
    const token=tr.ok?await tr.json():null;
    if(!token?.success||typeof token.result?.access_token!=="string")throw Error("auth");
    const path="/v1.0/devices/"+cfg.device+"/commands";
-   const val=data.action==="open"?cfg.open==="true":cfg.open!=="true";
+   const val=cfg.trigger==="true";
    const body=JSON.stringify({commands:[{code:cfg.dp,value:val}]});
    const signed=await tuyaHeaders(cfg,path,"POST",body,token.result.access_token);
    outcome="unknown";
