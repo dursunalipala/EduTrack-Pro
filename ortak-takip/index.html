@@ -2544,6 +2544,7 @@ function profileView(){
 }
 function setupAccountMenu(){
  const avatar=$("#avatar"),menu=$("#accountMenu");if(!avatar||!menu)return;
+ void import("./school-door-module.mjs?v=20261221-door-draft").then(({installSchoolDoorControl})=>installSchoolDoorControl({sb,user:()=>state.user,toast})).catch(()=>{});
  const close=()=>{menu.hidden=true;avatar.setAttribute("aria-expanded","false")};
  const toggle=()=>{menu.hidden=!menu.hidden;avatar.setAttribute("aria-expanded",String(!menu.hidden));if(!menu.hidden){const switcher=$("#guardianPanelSwitch"),uid=state.user?.id;switcher.hidden=true;switcher.style.display="none";sb.rpc("guardian_portal_students").then(({data,error})=>{if(!error&&uid&&state.user?.id===uid&&data?.length){switcher.hidden=false;switcher.style.display=""}}).catch(()=>{});const profile=state.profiles.find(p=>p.id===state.user?.id);$("#accountMenuIdentity").textContent=(profile?.full_name||state.user?.user_metadata?.full_name||state.user?.email||"Kullanıcı")+" · "+(labels[state.role]||state.role)}};
  avatar.onclick=()=>{if(state.view==="profile"){state.view=state.previousProfileView&&state.previousProfileView!=="profile"?state.previousProfileView:"overview";close();render();return}toggle()};avatar.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();avatar.click()}};
