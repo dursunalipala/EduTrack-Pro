@@ -94,7 +94,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   const [ag,de,di]=await Promise.all([sb.from("meeting_agenda").select("id,title,status").eq("meeting_id",id).order("sort_order"),sb.from("meeting_decisions").select("id,decision_text,status,due_date").eq("meeting_id",id),sb.from("meeting_directives").select("id,directive_text,status,due_date").eq("meeting_id",id)]);
   if(!el.isConnected||selected!==id)return;
   const currentMeeting=rows.find(x=>x.id===id);
-  const items=(list,field,names,kind)=>list.map(x=>'<li><span>'+e(x[field])+'</span><div class="meeting-item-actions"><small class="meeting-pill">'+e(names[x.status]||"Durum belirtilmedi")+'</small>'+
+  const items=(list,field,names,kind)=>list.map(x=>'<li'+(kind==="decision"?' data-task-decision="'+e(x.id)+'"':'')+'><span>'+e(x[field])+'</span><div class="meeting-item-actions"><small class="meeting-pill">'+e(names[x.status]||"Durum belirtilmedi")+'</small>'+
    (canManage()&&(kind==="agenda"||(kind==="decision"&&x.status==="draft"))?'<button type="button" class="btn sm" hidden data-revise-kind="'+kind+'" data-revise-id="'+e(x.id)+'" aria-label="'+(kind==="agenda"?"Gündem maddesini düzenle":"Karar taslağını düzenle")+'">Düzenle</button>':'')+'</div></li>').join("");
   const failed=ag.error||de.error||di.error;
   el.innerHTML='<div class="meeting-card-head"><div><h3 tabindex="-1" id="meetingDetailTitle">'+e(currentMeeting?.title||"Toplantı ayrıntıları")+'</h3><span>'+e(statusNames[currentMeeting?.status]||"")+'</span></div><button type="button" class="btn sm" id="meetingClose">Kapat</button></div>'+
@@ -110,6 +110,7 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
    const item=(kind==="agenda"?ag.data:de.data)?.find(x=>x.id===button.dataset.reviseId);
    if(item)editMeetingItem(id,kind,item,button,el);
   });
+   if(canManage()&&de.data?.length)attachDecisionTasks(id,el,de.data).catch(()=>{if(el.isConnected&&selected===id)toast("Karardan görev seçenekleri yüklenemedi.");});
    collaboration(id,el,de.data||[],currentMeeting).catch(()=>{if(selected===id)toast("Katılımcı ve karar bilgileri yüklenemedi.");});
   minutesReview(id,el).catch(()=>{if(selected===id)toast("Tutanak bilgileri yüklenemedi.");});
   if(currentMeeting&&canManage())renderShareComposer(id,el,currentMeeting).catch(()=>{if(el.isConnected&&selected===id)toast("Paylaşım alanı yüklenemedi.");});
@@ -163,6 +164,66 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI}){
   el.querySelector("#meetingAgendaForm").onsubmit=async ev=>{ev.preventDefault();const title=new FormData(ev.target).get("title");const {error}=await sb.from("meeting_agenda").insert({meeting_id:id,proposed_by:state.user.id,title:String(title).trim()});if(error)toast(error.message);else{toast("Gündem önerisi eklendi");loadDetail(id)}};
  }
 
+ async function attachDecisionTasks(id,host,decisions){
+  const container=host.querySelector("#meetingDecisions");
+  if(!container)return;
+  const rpc=(p_action,p_data={})=>sb.rpc("meeting_decision_task_v1",{p_meeting:id,p_action,p_data});
+  const response=await settle(()=>rpc("read"),8000,{error:true});
+  if(!container.isConnected||selected!==id)return;
+  if(response.error||!response.data?.canCreate)return;
+  const data=response.data;
+  if(!data.items?.length){
+   const note=document.createElement("p");note.className="meeting-muted";note.textContent="Göreve dönüştür seçeneği, kararın nihai onayından sonra görünür.";container.querySelector("h4")?.after(note);
+  }
+  const taskLink=(task,removed)=>{
+   const el=document.createElement(removed?"span":"a");el.className=removed?"meeting-pill":"btn sm";
+   el.textContent=removed?"Bağlı görev silinmiş":"Bağlı görevi aç";
+   if(!removed)el.href="/?task="+encodeURIComponent(task);
+   return el;
+  };
+  for(const row of container.querySelectorAll("[data-task-decision]")){
+   const item=data.items?.find(x=>x.id===row.dataset.taskDecision), d=decisions.find(x=>x.id===row.dataset.taskDecision);
+   if(!item||!d)continue;
+   const actions=row.querySelector(".meeting-item-actions");
+   if(item.task){actions.append(taskLink(item.task,item.removed));continue;}
+   const open=document.createElement("button");open.type="button";open.className="btn sm";open.textContent="Göreve dönüştür";actions.append(open);
+   open.onclick=()=>{
+    if(!row.isConnected||selected!==id)return;
+    let form=row.querySelector(".meeting-decision-task-form");if(form){form.querySelector("input")?.focus();return;}
+    form=document.createElement("form");form.className="meeting-decision-task-form";
+    form.innerHTML='<label>Görev başlığı<input name="taskTitle" maxlength="240" required></label><label>Görev açıklaması<textarea name="taskDescription" rows="4" maxlength="12000"></textarea></label>'+
+    '<label>Sorumlu<select name="taskAssignee" required></select></label><label>Son tarih<input name="taskDue" type="date" required></label>'+
+    '<p class="meeting-muted">Başlık ve açıklama Görev Takibi’nde yetkili yöneticilere ve seçtiğiniz sorumluya görünür. Özel toplantı bilgilerini gerekiyorsa çıkarın. Görev kaydedilince normal görev bildirimi oluşur.</p>'+
+    '<div class="meeting-actions"><button type="submit" class="btn primary">Görevi oluştur ve ata</button><button type="button" class="btn" data-task-cancel>Vazgeç</button></div><p role="status" class="meeting-muted"></p>';
+    row.append(form);
+    const field=k=>form.elements.namedItem(k);
+    field("taskTitle").value=d.decision_text.trim().replace(/\s+/g," ").slice(0,120);
+    field("taskDescription").value=d.decision_text;
+    field("taskDue").value=d.due_date||"";
+    const assignee=field("taskAssignee");assignee.add(new Option("Sorumlu seçin",""));
+    for(const p of data.assignees||[])assignee.add(new Option(p.name,p.id));
+    if(item.suggested&&data.assignees.some(p=>p.id===item.suggested))assignee.value=item.suggested;
+    const status=form.querySelector("[role=status]"),submit=form.querySelector("[type=submit]");
+    if(!data.assignees?.length){submit.disabled=true;status.textContent="Görev alabilecek aktif bir hesap bulunamadı.";}
+    form.querySelector("[data-task-cancel]").onclick=()=>{form.remove();open.focus();};
+    field("taskTitle").focus();
+    form.onsubmit=async event=>{
+     event.preventDefault();if(submit.disabled||!row.isConnected||selected!==id)return;
+     const title=field("taskTitle").value.trim(),description=field("taskDescription").value.trim(),due=field("taskDue").value;
+     if(title.length<3||!assignee.value||!due){status.textContent="Başlık, sorumlu ve son tarih zorunludur.";return}
+     submit.disabled=true;status.textContent="Görev oluşturuluyor…";
+     try{
+      const r=await rpc("create",{decision:d.id,title,description,assignee:assignee.value,due});
+      if(!row.isConnected||selected!==id)return;
+      if(r.error||!validMeetingId(r.data?.task)){status.textContent=r.error?.message||"Görev oluşturulamadı.";return}
+      open.replaceWith(taskLink(r.data.task,false));form.remove();
+      toast(r.data.existing?"Bu karar zaten bir göreve bağlı.":"Görev oluşturuldu ve sorumluya atandı.");
+     }catch{if(form.isConnected)status.textContent="Görev oluşturulamadı. Yeniden deneyin.";}
+     finally{if(form.isConnected)submit.disabled=false;}
+    };
+   };
+  }
+ }
  async function renderShareComposer(id,host,m){
   const panel=document.createElement("section");panel.className="meeting-share";panel.id="meetingShare";
   panel.innerHTML='<h4>Bildirim ve paylaşım</h4><p role="status">Paylaşım seçenekleri yükleniyor…</p>';host.append(panel);
