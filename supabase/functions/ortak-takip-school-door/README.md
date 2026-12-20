@@ -1,0 +1,9 @@
+# School entrance control — commissioning checklist
+
+Draft only. Do not merge or activate until the installation has been reviewed. Owner access only. The browser never talks directly to Tuya.
+
+- Confirm the exact device and command function in Tuya using metadata only, and have the local installer confirm explicit open vs. close polarity and maintained vs. momentary behavior. Do not use this implementation for a pulse/toggle controller or infer door position from relay state. No live command was used during development.
+- Existing device is Read. Tuya's `Devices → All Devices → Change` offers conversion to one controllable device and consumes project quota. Preserve Custom Link, do not expand to other devices. Verify service entitlement and keep the provider permission unchanged until all commissioning checks pass.
+- Apply `elit-door-audit.preflight.sql` as a reviewed Supabase migration; test duplicate and cooldown checks, role grants, and no-auth rejection before production. Deploy Edge Function with JWT verification and keep `ELIT_DOOR_CONTROL_ENABLED` unset. Secrets are entered privately into the server's secret store and are never committed.
+- Server settings: `ELIT_DOOR_OWNER_ID`, `ELIT_DOOR_TUYA_CLIENT`, `ELIT_DOOR_TUYA_SECRET`, `ELIT_DOOR_TUYA_DEVICE`, `ELIT_DOOR_TUYA_SWITCH_CODE`, `ELIT_DOOR_TUYA_OPEN_VALUE`, `ELIT_DOOR_CONTROL_MODE`, `ELIT_DOOR_CONTROL_ENABLED`. Set mode to `verified_explicit_on_off` only after verifying that the wiring/controller supports independent explicit open and close, not a toggle. Set control enabled only after owner-access and commissioning checks. A separate sensor would be required for physical position.
+- Run `node --test supabase/functions/ortak-takip-school-door/handler.test.mjs`. Nine transport/auth tests use synthetic credentials and do not contact Tuya. Deno deployment, browser rendering with real user, database migration and local door commissioning are separate checks.
