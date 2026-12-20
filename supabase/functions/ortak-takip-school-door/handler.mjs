@@ -20,14 +20,29 @@ export function createDoorHandler({env,transport=fetch}){
   if(req.method!=="POST")return respond(405,{code:"method"});
   const auth=req.headers.get("authorization")||"";
   const base=env("SUPABASE_URL"),anon=env("SUPABASE_ANON_KEY"),service=env("SUPABASE_SERVICE_ROLE_KEY"),owner=env("ELIT_DOOR_OWNER_ID");
-  if(!/^Bearer [A-Za-z0-9._-]+$/.test(auth)||!uuid.test(owner||"")||!base||!anon)return respond(403,{code:"forbidden"});
+  if(!/^Bearer [A-Za-z0-9._-]+$/.test(auth)||!uuid.test(owner||"")||!base||!anon||!service)return respond(403,{code:"forbidden"});
   let user,data;
   const request=(u,o={})=>transport(u,{...o,redirect:"error",signal:AbortSignal.timeout(6000)});
   try{
    const a=await request(base+"/auth/v1/user",{headers:{authorization:auth,apikey:anon}});
    if(!a.ok)return respond(403,{code:"forbidden"});
    user=await a.json();
-   if(user.id!==owner||user.is_anonymous)return respond(403,{code:"forbidden"});
+   if(!uuid.test(user?.id||"")||user.is_anonymous)return respond(403,{code:"forbidden"});
+   const workspace=env("ELIT_DOOR_WORKSPACE_ID");
+   if(!uuid.test(workspace||""))return respond(403,{code:"forbidden"});
+   const scope="workspace_id=eq."+workspace+"&user_id=eq."+user.id;
+   const serviceHeaders={authorization:"Bearer "+service,apikey:service};
+   const member=await request(base+"/rest/v1/workspace_members?select=role&"+scope+
+    "&is_active=eq.true&archived_at=is.null&deactivated_at=is.null&limit=2",{headers:serviceHeaders});
+   if(!member.ok)return respond(403,{code:"forbidden"});
+   const memberships=await member.json();
+   if(!Array.isArray(memberships)||memberships.length!==1||!["owner","manager","member","viewer"].includes(memberships[0]?.role))return respond(403,{code:"forbidden"});
+   if(user.id!==owner||memberships[0].role!=="owner"){
+    const hr=await request(base+"/rest/v1/hr_employees?select=id&"+scope+"&status=eq.active&limit=1",{headers:serviceHeaders});
+    if(!hr.ok)return respond(403,{code:"forbidden"});
+    const people=await hr.json();
+    if(!Array.isArray(people)||people.length!==1)return respond(403,{code:"forbidden"});
+   }
    if(!req.headers.get("content-type")?.startsWith("application/json"))return respond(415,{code:"format"});
    const reader=req.body?.getReader(); if(!reader)return respond(400,{code:"input"});
    let input="",bytes=0; const dec=new TextDecoder(); 
