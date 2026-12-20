@@ -6,11 +6,11 @@ export function installSchoolDoorControl({sb,user,toast}){
  if(user()?.id!==OWNER)return;
  const invoke=body=>sb.functions.invoke("ortak-takip-school-door",{body});
  const button=document.createElement("button");
- button.type="button";button.dataset.schoolDoor="1";button.textContent="Okul Kapısı Aç/Kapat";
+ button.type="button";button.dataset.schoolDoor="1";button.textContent="Kapıyı Aç";
  button.addEventListener("click",()=>{
   if(user()?.id!==OWNER||document.getElementById("school-door-dialog"))return;
   const dlg=document.createElement("dialog");dlg.id="school-door-dialog";dlg.setAttribute("aria-label","Okul kapısı");
-  dlg.innerHTML='<h2>Okul kapısı</h2><p>Kapıyı uzaktan hareket ettirecek komutu seçin.</p><p role="status"></p><div class="actions"><button type="button" class="btn primary" data-command="open">Aç</button><button type="button" class="btn" data-command="close">Kapat</button><button type="button" class="btn" data-cancel autofocus>Vazgeç</button></div>';
+  dlg.innerHTML='<h2>Okul kapısı</h2><p>Okul kapısına tek açma komutu gönderilecek.</p><p role="status"></p><div class="actions"><button type="button" class="btn primary" data-command="open">Kapıyı Aç</button><button type="button" class="btn" data-cancel autofocus>Vazgeç</button></div>';
   const status=dlg.querySelector('[role="status"]');
   let busy=false, sent=false;
   dlg.querySelector("[data-cancel]").onclick=()=>dlg.close();
