@@ -73,22 +73,24 @@ export function createInspectionModule(api) {
     const docs=S().docs.filter(x=>x.school_unit===unit||x.school_unit==='ortak');
     return options([['','Belge bağlama'],...docs.map(d=>[d.id,d.title])],selected);
   }
-  async function load() {
-    if(!canManage())return;
+  async function load(active=()=>true) {
+    if(!canManage()||!active())return;
     const [documents,sessions]=await Promise.all([
       sb.from('institution_documents').select('*').eq('workspace_id',WS).order('created_at',{ascending:false}).limit(500),
       sb.from('inspection_sessions').select('*').eq('workspace_id',WS).order('created_at',{ascending:false}).limit(200)
     ]);
+    if(!active())return;
     if(documents.error)throw documents.error;
     if(sessions.error)throw sessions.error;
     S().docs=documents.data||[];
     S().sessions=sessions.data||[];
     if(!current())S().sessionId=S().sessions.find(x=>x.school_unit===S().unit)?.id||null;
-    await loadAnswers();
+    await loadAnswers(active);
   }
-  async function loadAnswers() {
+  async function loadAnswers(active=()=>true) {
     if(!S().sessionId){S().answers=[];return;}
     const result=await sb.from('inspection_answers').select('*').eq('workspace_id',WS).eq('session_id',S().sessionId);
+    if(!active())return;
     if(result.error)throw result.error;
     S().answers=result.data||[];
   }
