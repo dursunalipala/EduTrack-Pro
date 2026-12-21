@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kapıyı Aç · Ana ekrana ekle</title><meta name="theme-color" content="#081a2d">
+<link rel="manifest" href="./kapi.webmanifest"><link rel="icon" href="./icons/okul-kapisi-192.png"><link rel="apple-touch-icon" href="./icons/okul-kapisi-192.png"><link rel="stylesheet" href="./school-door-shortcut.css">
+<script>if(new URLSearchParams(location.search).get("baslat")==="1")location.replace("./?view=kapi-kisayol");</script>
+</head><body style="margin:0"><main class="ds-screen" style="margin:0"><div class="ds-card">
+<div class="ds-brand"><img src="./icons/okul-kapisi-192.png" alt="">Ortak Takip</div>
+<h1>Kapıyı Aç</h1><p>Kapı simgesini telefonunun ana ekranına ayrı ekle. Ortak Takip’i kaldırman gerekmez.</p>
+<div class="ds-links"><button id="installDoor" type="button" hidden>Kapı simgesini yükle</button><a href="./?view=kapi-kisayol">Kapı ekranına geç</a></div>
+<p id="installTip" role="status">Android’de bu sayfayı Chrome’da aç. ⋮ → Yükle ve kısayol oluştur → Yükle veya Kısayol oluştur → Ekle. iPhone’da Safari → Paylaş → Ana Ekrana Ekle.</p>
+</div></main><script>
+let pending=null;const btn=document.getElementById("installDoor"),tip=document.getElementById("installTip");
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();pending=e;btn.hidden=false;});
+btn.addEventListener("click",async()=>{if(!pending)return;const prompt=pending;pending=null;btn.hidden=true;try{await prompt.prompt();await prompt.userChoice;}catch{}});
+window.addEventListener("appinstalled",()=>{pending=null;btn.hidden=true;tip.textContent="Kurulum tamamlandı. Telefonun ana ekranında Kapıyı Aç simgesini ara.";});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
+</script></body></html>

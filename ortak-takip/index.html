@@ -2310,7 +2310,7 @@ state.role=me.role;
   $("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
   if(!document.hidden){backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);recordSecurityActivity(true);}
   const authorized=()=>state.user?.id===uid&&!securityLocked&&!securityLoggingOut&&passkeyGateUnlocked&&!$("#shell").classList.contains("hide");
-  try{const {mountDoorShortcut}=await import("./school-door-shortcut.mjs?v=20261221");if(authorized())mountDoorShortcut({root,sb,authorized,isInstalled:installedAsApp,installPrompt:async()=>{if(!installPromptEvent)return false;const prompt=installPromptEvent;installPromptEvent=null;await prompt.prompt();await prompt.userChoice;return true;}});}
+  try{const {mountDoorShortcut}=await import("./school-door-shortcut.mjs?v=20261221-install");if(authorized())mountDoorShortcut({root,sb,authorized});}
   catch{if(authorized())root.innerHTML='<section class="ds-screen"><div class="ds-card"><p role="status">Kapı kısayolu yüklenemedi.</p><div class="ds-links"><a href="./kapi.html">Yeniden dene</a></div></div></section>';}
   return;
  }
