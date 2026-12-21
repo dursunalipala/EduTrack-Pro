@@ -892,7 +892,7 @@ import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
 import {createEducationModule} from "./education-module.js?v=20261217-icmal-inbox-1";
-import {createMeetingModule} from "./meeting-module.js?v=20261221-tutanak-gorev";
+import {createMeetingModule} from "./meeting-module.js?v=20261221-standart-gorev";
 import {readMebCalendar} from "./meb-calendar-reader.js";
 const URL="https://gnwliizxuryfnpqrynym.supabase.co",KEY="sb_publishable_nNQjagytmTUtlvUL6MYOmw_UQJANk3C";
 // Earlier builds kept the session in localStorage. Clear only that legacy token;
@@ -965,7 +965,7 @@ const hr=createHrModule({sb,WS,state,esc,toast,error});
 const preschool=createPreschoolModule({sb,WS,state,esc,toast});
 const education=createEducationModule({sb,WS,state,esc,toast,onOpenRegistrar:()=>{if(!state.educationRegistrar)return;state.view="education";render();}});
 const finance=createFinanceModule({sb,WS,state,esc});
-const meetings=createMeetingModule({sb,WS,state,esc,toast,loadPdfMake,onAskAI:(prompt)=>{state.view="ai";render();const input=document.getElementById("aiChatInput");if(input){input.value=prompt;input.focus();input.scrollIntoView({block:"center",behavior:"smooth"});}}});
+const meetings=createMeetingModule({sb,WS,state,esc,toast,loadPdfMake,openStandardTask:source=>openModal("task",null,source),onAskAI:(prompt)=>{state.view="ai";render();const input=document.getElementById("aiChatInput");if(input){input.value=prompt;input.focus();input.scrollIntoView({block:"center",behavior:"smooth"});}}});
 const inspection=createInspectionModule({sb,WS,state,esc,options,toast,error,requireActiveSession,render,canManage,
  openFindingTask:(finding)=>{
   openModal("task");
@@ -3989,12 +3989,12 @@ document.getElementById("nav")?.addEventListener("click",event=>{
  }
 },true);
 document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{if(b.dataset.view==="tasks"&&state.view!=="tasks")state.taskDisplayMode="cards";state.view=b.dataset.view;render()});
-let editing=null,modalKind="";
+let editing=null,modalKind="",meetingTaskSource=null;
 const toDatetimeLocal=v=>{if(!v)return "";const d=new Date(v);return iso(d)+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const field=(name,label,val="",type="text",extra="")=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(val??"")+'" '+extra+'></label>';
 const multiPeopleField=(name,selected=[],exclude=null)=>'<div class="span2 multi-people"><strong>Ortak Sorumlular</strong><div class="multi-person-grid">'+state.members.filter(m=>m.is_active&&m.user_id!==exclude).map(m=>'<label><input type="checkbox" name="'+name+'" value="'+esc(m.user_id)+'"'+(selected.includes(m.user_id)?' checked':'')+'> '+esc(memberName(m.user_id))+'</label>').join("")+'</div><div class="small muted">İlgili kişiler işaretlenerek ortak görev tanımlanabilir.</div></div>';
 const sel=(name,label,opts,val)=>'<label>'+label+'<select name="'+name+'">'+options(opts,val)+'</select></label>';
-function openModal(kind,item){if(kind==="task"&&!canManage()){toast("Personel yalnızca kendisine verilen görevin durumunu güncelleyebilir.");return;}$("#modalForm button[type=submit]").hidden=false;modalKind=kind;editing=item||null;const f=$("#modalFields");const people=[["","Atanmadı"],...state.members.filter(m=>m.is_active).map(m=>[m.user_id,memberName(m.user_id)])],streams=[["","Genel"],...state.streams.map(s=>[s.id,s.name])];$("#modalTitle").textContent=({task:item?"Görevi Düzenle":"Yeni Görev",goal:item?"Taslak Hedefi Düzenle":"Yeni Taslak Hedef",goalActual:"Gerçekleşeni Güncelle",stream:"İş Grubunu Düzenle",event:item?"Etkinliği Düzenle":"Takvime Etkinlik Ekle",member:"Personel Ekle / Davet Et",memberEdit:"Kullanıcı Bilgilerini Düzenle",memberPassword:"Yeni Şifre Belirle",catalog:item?"İşi Düzenle":"Havuza İş Ekle",catalogGenerate:"Havuzdan Görev Oluştur"})[kind];
+function openModal(kind,item,source=null){if(kind==="task"&&!canManage()){toast("Personel yalnızca kendisine verilen görevin durumunu güncelleyebilir.");return;}$("#modalForm button[type=submit]").hidden=false;modalKind=kind;editing=item||null;meetingTaskSource=kind==="task"&&!item?source:null;const f=$("#modalFields");const people=[["","Atanmadı"],...state.members.filter(m=>m.is_active).map(m=>[m.user_id,memberName(m.user_id)])],streams=[["","Genel"],...state.streams.map(s=>[s.id,s.name])];$("#modalTitle").textContent=({task:item?"Görevi Düzenle":"Yeni Görev",goal:item?"Taslak Hedefi Düzenle":"Yeni Taslak Hedef",goalActual:"Gerçekleşeni Güncelle",stream:"İş Grubunu Düzenle",event:item?"Etkinliği Düzenle":"Takvime Etkinlik Ekle",member:"Personel Ekle / Davet Et",memberEdit:"Kullanıcı Bilgilerini Düzenle",memberPassword:"Yeni Şifre Belirle",catalog:item?"İşi Düzenle":"Havuza İş Ekle",catalogGenerate:"Havuzdan Görev Oluştur"})[kind];
 
 if(kind==="catalog"){
  const editable=editableCatalogStreams(),streamItems=editable.map(w=>[w.id,w.name]);
@@ -4035,15 +4035,16 @@ if(kind==="task"){
  const all=[["","Seçiniz"],...state.members.filter(m=>m.is_active).map(m=>[m.user_id,memberName(m.user_id)])];
  const executor=item?.executor_id||item?.assigned_to||state.user?.id;
  const reviewer=state.members.find(m=>m.is_active&&["owner","manager"].includes(m.role)&&m.user_id!==executor)?.user_id;
- f.innerHTML='<div class="span2">'+field("title","Görev Başlığı *",item?.title||"","text","required minlength=3 maxlength=240")+'</div>'+
- '<label class="span2">Açıklama<textarea name="description" rows="3">'+esc(item?.description||"")+'</textarea></label>'+
+ f.innerHTML=(meetingTaskSource?'<p class="span2 small muted">Toplantıdan görev oluşturuyorsunuz. Açıklama, seçtiğiniz görevliler tarafından görülebilir.</p>':'')+
+ '<div class="span2">'+field("title","Görev Başlığı *",item?.title||meetingTaskSource?.title||"","text","required minlength=3 maxlength=240")+'</div>'+
+ '<label class="span2">Açıklama<textarea name="description" rows="3">'+esc(item?.description||meetingTaskSource?.description||"")+'</textarea></label>'+
  sel("workstream_id","İş Grubu",streams,item?.workstream_id)+sel("school_unit","Kurum",schools.filter(x=>x[0]!=="all"),item?.school_unit||"ortak")+
  sel("assigned_to","Üst Sorumlu *",leads,item?.assigned_to||state.user?.id)+
  sel("executor_id","Ana Uygulayıcı *",all,executor)+
  sel("reviewer_id","Kontrol Eden Yönetici *",leads,item?.reviewer_id||reviewer)+
  sel("status","Durum",[["taslak","Planlandı"],["beklemede","Bekliyor"],["devam_ediyor","Devam Ediyor"],["kontrol_bekliyor","Kontrol Bekliyor"],["tamamlandi","Tamamlandı"],["iptal","İptal Edildi"]],item?.status||"beklemede")+
  sel("priority","Öncelik",[["dusuk","Düşük"],["normal","Normal"],["yuksek","Yüksek"],["kritik","Kritik"]],item?.priority||"normal")+
- field("start_date","Başlangıç Tarihi",item?.start_date||"","date")+field("due_date","Hedef Bitiş Tarihi",item?.due_date||"","date")+
+ field("start_date","Başlangıç Tarihi",item?.start_date||"","date")+field("due_date","Hedef Bitiş Tarihi",item?.due_date||meetingTaskSource?.due||"","date")+
  '<div class="span2"><label>Alt aşamalar (her satıra bir aşama)<textarea id="progressStepNames" rows="3" placeholder="Örn. Evrak hazırlığı\\nBaşvuru\\nKontrol">'+esc((item?.progress_steps||[]).map(x=>x.title).join("\n"))+'</textarea></label><div id="progressStepChecks" style="display:grid;gap:8px;margin-top:8px">'+(item?.progress_steps||[]).map((x,i)=>'<label><input type="checkbox" data-step-done="'+i+'" '+(x.done?"checked":"")+'> '+esc(x.title)+'</label>').join("")+'</div><p class="small muted">Aşama eklenirse ilerleme eşit ağırlıklı otomatik hesaplanır. Aşama yoksa yüzde manuel girilir.</p></div>'+ 
  field("progress","İlerleme (%)",item?.progress??0,"number","min=0 max=100")+
  '<div class="span2 multi-people"><strong>Yardımcı Personeller</strong><div class="multi-person-grid">'+
@@ -4146,7 +4147,7 @@ function taskActivityHistoryEntry(a,t,editingNoteId){
 }
 function openTaskDetail(t,editingNoteId=null){
  if(!t)return;
- modalKind="taskDetail";editing=t;
+ modalKind="taskDetail";editing=t;meetingTaskSource=null;
  $("#modalTitle").textContent=t.title;
  $("#modalForm button[type=submit]").hidden=true;
  const executor=isExecutor(t),helper=isHelper(t),reviewer=canManage()&&isReviewer(t)&&t.executor_id!==state.user.id;
@@ -4297,7 +4298,7 @@ async function performTaskAction(id,action){
   await refresh();
  }catch(e){error(e)}finally{if(btn)btn.disabled=false}
 }
-function closeModal(){$("#modalscrim").classList.add("hide");$("#modalForm button[type=submit]").hidden=false;editing=null}
+function closeModal(){$("#modalscrim").classList.add("hide");$("#modalForm button[type=submit]").hidden=false;editing=null;meetingTaskSource=null;}
 $("#closeModal").onclick=closeModal;$("#cancelModal").onclick=closeModal;$("#modalscrim").addEventListener("click",e=>{if(e.target.id==="modalscrim")closeModal()});
 async function requireActiveSession(){
   const verified=await sb.auth.getUser();
@@ -4314,8 +4315,9 @@ async function requireActiveSession(){
   }
   return result.data.session;
 }
-$("#modalForm").onsubmit=async ev=>{ev.preventDefault();const b=$("#modalForm button[type=submit]");b.disabled=true;const fd=new FormData(ev.target);const data=Object.fromEntries(fd);const shared=[...new Set(fd.getAll("shared_users"))].filter(id=>state.members.some(m=>m.user_id===id&&m.is_active));delete data.shared_users;const helpers=[...new Set(fd.getAll("helper_users"))].filter(id=>state.members.some(m=>m.user_id===id&&m.is_active));delete data.helper_users;try{
+$("#modalForm").onsubmit=async ev=>{ev.preventDefault();const b=$("#modalForm button[type=submit]");if(b.disabled)return;b.disabled=true;const sourceAtSubmit=meetingTaskSource;const fd=new FormData(ev.target);const data=Object.fromEntries(fd);const shared=[...new Set(fd.getAll("shared_users"))].filter(id=>state.members.some(m=>m.user_id===id&&m.is_active));delete data.shared_users;const helpers=[...new Set(fd.getAll("helper_users"))].filter(id=>state.members.some(m=>m.user_id===id&&m.is_active));delete data.helper_users;try{
 const session=await requireActiveSession();
+if(sourceAtSubmit&&(meetingTaskSource!==sourceAtSubmit||modalKind!=="task"||editing||$("#modalscrim").classList.contains("hide")))return;
 if(modalKind==="catalog"){
  if(editing&&!canEditCatalog(editing))throw Error("Bu işi düzenleme yetkiniz bulunmuyor.");
  const workstream=editableCatalogStreams().find(w=>w.id===data.workstream_id);
@@ -4451,7 +4453,17 @@ if(modalKind==="goal"){
  if(payload.title.length<3||!payload.unit)throw Error("Hedef adı ve birim zorunludur.");
 }
 if(modalKind==="event"){if(new Date(payload.ends_at)<=new Date(payload.starts_at))throw Error("Bitiş başlangıçtan sonra olmalı");payload.starts_at=new Date(payload.starts_at).toISOString();payload.ends_at=new Date(payload.ends_at).toISOString()}
-let r;if(editing){r=await sb.from(table).update(payload).eq("id",editing.id).eq("workspace_id",WS)}else{payload.created_by=state.user.id;r=await sb.from(table).insert(payload)}
+let r;
+if(sourceAtSubmit){
+ r=await sb.rpc("meeting_standard_task_v1",{p_meeting:sourceAtSubmit.meeting,p_kind:sourceAtSubmit.kind,p_source:sourceAtSubmit.source,p_item:sourceAtSubmit.item,p_data:payload});
+ if(r.error)throw r.error;
+ if(!r.data?.task)throw Error("Görevin toplantı bağlantısı kaydedilemedi.");
+ sourceAtSubmit.onSaved?.(r.data);
+ if(meetingTaskSource===sourceAtSubmit)closeModal();
+ toast(r.data.existing?"Bu toplantı maddesi zaten bir göreve bağlı.":"Görev oluşturuldu ve toplantı maddesine bağlandı.");
+ await refresh();return;
+}
+if(editing){r=await sb.from(table).update(payload).eq("id",editing.id).eq("workspace_id",WS)}else{payload.created_by=state.user.id;r=await sb.from(table).insert(payload)}
 if(r.error)throw r.error;
  if(modalKind==="task"&&editing&&data.status==="tamamlandi"&&editing.status==="kontrol_bekliyor"){
   const {error:approveError}=await sb.rpc("task_action",{p_task_id:editing.id,p_action:"approve",p_note:"Kontrol eden yönetici tarafından görev düzenleme ekranından onaylandı.",p_evidence_url:""});
