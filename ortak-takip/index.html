@@ -2151,7 +2151,7 @@ function bindDigitalCenter(){
  });
 }
 
-async function fetchAll({parallel=false}={}){
+async function fetchAll({parallel=false,onCore}={}){
 const uid=state.user?.id,same=()=>!!uid&&state.user?.id===uid&&!securityLocked&&!securityLoggingOut;
 if(!same())return;
 if(isStaff()){
@@ -2166,7 +2166,7 @@ if(isStaff()){
  const p=await sb.from("profiles").select("id,full_name,position_title,whatsapp_phone").in("id",ids);
  if(!same())return;
  state.profiles=p.data||[];state.goals=[];state.events=[];state.catalog=[];state.invites=[];
- state.notificationQueue=[];state.notifyPrefs=[];state.teamEmails={};state.activityRevisions=[];state.taskAssignmentHistory=[];state.memberStatusHistory=[];await loadDigitalCenter();return;
+ state.notificationQueue=[];state.notifyPrefs=[];state.teamEmails={};state.activityRevisions=[];state.taskAssignmentHistory=[];state.memberStatusHistory=[];onCore?.();await loadDigitalCenter();return;
 }
 const q=[sb.from("workstreams").select("*").eq("workspace_id",WS).order("sort_order"),sb.from("tasks").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}),sb.from("task_catalog").select("*").eq("workspace_id",WS).order("created_at",{ascending:false}),sb.from("goals").select("*").eq("workspace_id",WS),sb.from("calendar_events").select("*").eq("workspace_id",WS),sb.from("workspace_members").select("*").eq("workspace_id",WS),sb.from("workspace_invites").select("email,role,status,created_at").eq("workspace_id",WS).eq("status","pending"),sb.from("notification_queue").select("id,recipient_id,kind,status,payload,created_at,sent_at,last_error").eq("workspace_id",WS).order("created_at",{ascending:false}).limit(100),sb.from("notification_preferences").select("*").eq("workspace_id",WS)];
 const r=await Promise.all(q);if(!same())return;for(const a of r)if(a.error)throw a.error;
@@ -2198,6 +2198,7 @@ const loadTeamEmails=async()=>{
  }catch(e){console.warn("Admin bilgileri okunamadı")}
 };
 if(parallel){
+ onCore?.();
  const results=await Promise.allSettled([loadDigitalCenter(),inspection.load(same),appointments.load(),loadTeamEmails()]);
  if(!same())return;
  const failed=results.find(x=>x.status==="rejected");
@@ -2328,12 +2329,15 @@ async function usageReport(){
 
 document.addEventListener("click",e=>{if(e.target.closest("#openUsageReport"))void usageReport()});
 const rememberedMenus=new Set(["overview","appointments","tasks","catalog","calendar","goals","streams","reports","notifications","digital","ai","inspection","documents","members","hr","meetings","profile","education","preschool","preschoolTeacher","finance","media"]);
+const reloadIndependentMenus=new Set(["overview","tasks","calendar","catalog","goals","streams","hr","meetings","profile","education","preschool","preschoolTeacher","finance","media"]);
 const reloadMenuKey=uid=>"ortak-takip-menu-v1:"+WS+":"+uid;
 const isPageReload=window.performance?.getEntriesByType?.("navigation")[0]?.type==="reload";
 let reloadHandled=false,reloadPanel=null;
 function readReloadMenu(uid){
- try{const item=JSON.parse(sessionStorage.getItem(reloadMenuKey(uid)));return item?.path===location.pathname+location.search&&rememberedMenus.has(item.view)?item.view:null}
- catch{return null}
+ const path=location.pathname+location.search;
+ const match=item=>item?.path===path&&rememberedMenus.has(item.view)?item.view:null;
+ try{const entry=history.state?.ortakTakipMenu;if(entry?.uid===uid&&match(entry))return entry.view}catch{}
+ try{return match(JSON.parse(sessionStorage.getItem(reloadMenuKey(uid))))}catch{return null}
 }
 function showVerifiedShell(){
  $("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
@@ -2366,15 +2370,18 @@ state.role=me.role;
  const resumeInsteadOfLink=!!(lastMenu&&explicitTarget&&lastMenu!==explicitTarget);
  const fastReload=isPageReload&&!reloadHandled&&!expired&&!window.location.hash&&(resumeInsteadOfLink||(!route.has("view")&&!route.has("task")));
  reloadHandled=true;
+ let accountMenuReady=false;
  await refresh(true,fastReload?{view:lastMenu,onReady:()=>{
-  reloadPanel={uid:user.id,status:"loading"};render();showVerifiedShell();
+  reloadPanel={uid:user.id,status:"loading",waiting:true};render();showVerifiedShell();
+  if(!document.hidden){backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);recordSecurityActivity(true);}
+  setupAccountMenu();accountMenuReady=true;
  }}:null);
  if(state.user?.id!==user.id||securityLocked||securityLoggingOut||recoveryMode)return;showVerifiedShell();
 if(!document.hidden){
  backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);
  recordSecurityActivity(true);
 }
-setupAccountMenu();if(fastReload&&resumeInsteadOfLink){startInAppNotifications();void checkPushAccountOwner();return;}const requestedView=new URLSearchParams(window.location.search).get("view");if(requestedView==="kisi-ara"){appointments.openPersonSearch();}else if(requestedView==="ogrenci-kayit"&&state.view!=="education"){toast("Öğrenci Kayıt Merkezi için bu hesabın erişimi doğrulanamadı.");}else if(requestedView==="toplanti-davet"){
+if(!accountMenuReady)setupAccountMenu();if(fastReload&&resumeInsteadOfLink){startInAppNotifications();void checkPushAccountOwner();return;}const requestedView=new URLSearchParams(window.location.search).get("view");if(requestedView==="kisi-ara"){appointments.openPersonSearch();}else if(requestedView==="ogrenci-kayit"&&state.view!=="education"){toast("Öğrenci Kayıt Merkezi için bu hesabın erişimi doğrulanamadı.");}else if(requestedView==="toplanti-davet"){
  const id=new URLSearchParams(window.location.search).get("meeting");
  state.view="meetings";render();
  void meetings.openInvite(id).then(ok=>{if(!ok&&state.view==="meetings")toast("Davet bulunamadı veya erişim yetkiniz yok.");}).catch(()=>toast("Davet bağlantısı açılamadı."));
@@ -2429,11 +2436,29 @@ async function refresh(startup=false,resume=null){
    })();
    return;
   }
-  await fetchAll({parallel:!!resume});
-  if(state.user?.id===uid&&reloadPanel?.uid===uid)reloadPanel=null;
+  await fetchAll({parallel:!!resume,onCore:resume?()=>{
+   if(reloadPanel?.uid!==uid||state.user?.id!==uid||securityLocked||securityLoggingOut)return;
+   reloadPanel.status="background";render();
+  }:undefined});
+  if(state.user?.id===uid&&reloadPanel?.uid===uid){
+   const waiting=reloadPanel.waiting;
+   reloadPanel=null;
+   if(!waiting){
+    // Supplement detailed overview in place; don't recreate the active module or form.
+    if(state.view==="overview"&&!state.simpleMode&&canManage()){
+     const brief=document.querySelector("#content .daily-management-brief");
+     if(brief){brief.outerHTML=dailyManagementBrief();bindDailyManagementBrief();}
+    }
+    separateRegistrar=true;
+   }
+  }
  }catch(e){
   if(state.user?.id===uid){
-   if(reloadPanel?.uid===uid)reloadPanel.status="error";
+   if(reloadPanel?.uid===uid){
+    const wasBackground=reloadPanel.status==="background";
+    reloadPanel.status=wasBackground?"background-error":"error";
+    if(wasBackground&&!reloadPanel.waiting)separateRegistrar=true;
+   }
    error(e);
   }
  }finally{if(!separateRegistrar&&state.user?.id===uid&&!securityLocked&&!securityLoggingOut)render();}
@@ -2568,7 +2593,7 @@ function dailyManagementBrief(){
   {n:appointmentFollowups.length,title:"Randevu takip değerlendirmesi",view:"appointments"},
   {n:urgentCandidates.length,title:"Öncelikli işe alım başvuruları",view:"hr"},
   {n:meetingStats?(meetingStats.requested+meetingStats.minutesPending+meetingStats.overdue):0,title:"Toplantı talepleri, tutanak ve gecikmiş planlar",view:"meetings"}].filter(x=>x.n>0);
- const metrics=[[late.length,"Geciken"],[critical.length,"Kritik"],[reviews.length,"Kontrol/onay"],[soon.length,"7 günlük görev"],[appointmentFollowups.length,"Randevu takibi"],[meetingStats?.upcoming??"—","7 günlük toplantı"]];
+ const metrics=[[late.length,"Geciken"],[critical.length,"Kritik"],[reviews.length,"Kontrol/onay"],[soon.length,"7 günlük görev"],[appt?.loaded?appointmentFollowups.length:"—","Randevu takibi"],[meetingStats?.upcoming??"—","7 günlük toplantı"]];
  return '<section class="daily-management-brief"><div class="daily-brief-head"><div><strong>✦ Günlük Yönetim Özeti</strong><p>'+esc(today)+' · Mevcut kayıtlara dayalı · Salt okunur</p></div><button type="button" class="btn sm" id="dailyBriefCopy">Özeti kopyala</button></div><div class="daily-brief-metrics">'+metrics.map(x=>'<span><b>'+x[0]+'</b> '+esc(x[1])+'</span>').join('')+'</div><strong>Onay gerektiren işlem önerileri</strong>'+
  (proposals.length?proposals.map(x=>'<div class="daily-brief-action"><span><b>'+x.n+'</b> · '+esc(x.title)+'</span><button type="button" class="btn sm" data-daily-brief-view="'+esc(x.view)+'">İncele</button></div>').join(''):'<p class="muted small">Öncelikli işlem önerisi bulunamadı.</p>')+
  '<p class="muted small">İncele düğmeleri ilgili modüle yönlendirir. Kayıt değişikliği, onay veya mesaj gönderimi yalnızca yetkili kullanıcının ayrı işlemiyle yapılır. Randevu, toplantı ve İK sayıları ilgili modüller bu oturumda yüklendiyse gösterilir. Öneriler otomatik uygulanmaz.</p></section>';
@@ -2743,7 +2768,13 @@ function render(){
   }catch{}
  }
  if(state.user&&rememberedMenus.has(state.view)&&!securityLocked&&!securityLoggingOut){
-  try{sessionStorage.setItem(reloadMenuKey(state.user.id),JSON.stringify({view:state.view,path:location.pathname+location.search}))}catch{}
+  const snapshot={view:state.view,path:location.pathname+location.search};
+  try{
+   const entry=history.state?.ortakTakipMenu;
+   if(entry?.uid!==state.user.id||entry.view!==snapshot.view||entry.path!==snapshot.path)
+    history.replaceState({...history.state,ortakTakipMenu:{uid:state.user.id,...snapshot}},"");
+  }catch{}
+  try{sessionStorage.setItem(reloadMenuKey(state.user.id),JSON.stringify(snapshot))}catch{}
  }
  shell.classList.toggle("simple-mode",isStaff());
  shell.classList.toggle("staff-mode",isStaff());
@@ -2758,8 +2789,12 @@ function render(){
    b.innerHTML='<span class="ic">'+esc(ic)+'</span> '+esc((state.simpleMode||isStaff())?(menuNames[b.dataset.view]||fullNames[b.dataset.view]):fullNames[b.dataset.view]);
  });
  const titles={preschoolTeacher:["Anaokulu Öğretmen Paneli","Atanmış sınıflarım"],media:["Medya ve Arşiv Merkezi","Merkezi depolama ve arşiv yönetimi"],preschool:["Anaokulu Merkezi","Günlük takip ve eğitim yönetimi"],finance:["Muhasebe Merkezi","Öğrenci hesapları ve finansal durum"],education:["Öğrenci Kayıt Merkezi","Öğrenci ve veli profilleri"],appointments:["Randevu ve Kayıt Takip Merkezi","Görüşmeler, randevu takvimi ve kayıt dönüşüm takibi"],inspection:["Teftiş / Ön Denetim","Kurum bazında öz değerlendirme ve denetime hazırlık"],documents:["Kurumsal Evrak Merkezi","Google Drive dosya bağlantıları ve belgelerin takibi"],digital:["Dijital Merkez","Web siteleri, Google tabloları, sosyal medya ve dijital hesap bağlantıları"],overview:["Genel Bakış","Güncel durum, öncelikler ve iş dağılımı"],tasks:["Görev Takibi","İşlerin durumu, sorumlusu ve teslim tarihleri"],catalog:["İş ve Görev Havuzu","İş tanımları, tekrar kuralları ve görev oluşturma"],calendar:["Takvim","Görev son tarihleri ve planlanan etkinlikler"],goals:["Performans ve Hedefler","Kurumsal, bölüm ve bireysel hedeflerle görev performansı"],streams:["İş Grupları","Bölüm sorumluları ve ortak alanlar"],reports:["Raporlama Merkezi","Tüm kurumlar, ortaklar, görevler ve modüllere ait raporlar"],notifications:["Bildirim Yönetimi","Otomatik e-posta, gönderim kayıtları ve tercihleri"],ai:["Yapay Zekâ Yönetim Asistanı","Günlük ajanda, görev önerileri ve yönetim raporu"],members:["Ortaklar ve Ekip","Yetkili kullanıcılar ve görev dağılımı"],hr:["İnsan Kaynakları","Kurum bazlı personel ve özlük yönetimi"],meetings:["Toplantı Merkezi","Toplantı talepleri, gündemler ve kararların takibi"],profile:["Profilim","Hesap, kişisel bilgiler ve güvenlik tercihleri"]};$("#pageTitle").textContent=(state.simpleMode||isStaff())&&state.view==="overview"?"Bugün":(state.simpleMode||isStaff())&&state.view==="tasks"?"İşlerim":titles[state.view][0];$("#pageSubtitle").textContent=(state.simpleMode||isStaff())&&state.view==="overview"?"Öncelikli işleriniz tek ekranda":(state.simpleMode||isStaff())&&state.view==="tasks"?"Size atanan görevler":titles[state.view][1];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===state.view));const c=$("#content");
- if(reloadPanel?.uid===state.user?.id&&reloadPanel){
-  const failed=reloadPanel.status==="error";
+ if(reloadPanel&&reloadPanel.uid===state.user?.id){
+  const hasCore=reloadPanel.status==="background"||reloadPanel.status==="background-error";
+  reloadPanel.waiting=!hasCore||!reloadIndependentMenus.has(state.view);
+ }
+ if(reloadPanel?.waiting&&reloadPanel.uid===state.user?.id){
+  const failed=reloadPanel.status.endsWith("error");
   c.innerHTML=failed?'<section class="panel" role="status"><p>Bu ekranın verileri yüklenemedi.</p><button type="button" class="btn" data-retry-reload>Tekrar dene</button></section>':'<section class="panel" role="status" aria-busy="true"><p>Bu ekranın verileri yükleniyor…</p></section>';
   c.querySelector("[data-retry-reload]")?.addEventListener("click",()=>location.reload());
   return;
