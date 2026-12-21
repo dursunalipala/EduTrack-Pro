@@ -15,6 +15,8 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   ['orgun','Örgün','♧','#0a7e80'],['yas_hatasi','Yaş Hatası','◴','#a77709'],
   ['beklemede','Beklemede','•','#64748b']
  ];
+ const closedOutcomes=new Set(["kayit","baska_okula_kayit","olumsuz","orgun","yas_hatasi"]);
+ const activeTaskStatuses=new Set(["taslak","beklemede","devam_ediyor","kontrol_bekliyor"]);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
  const dateLabel=x=>{if(!x)return '—';const a=x.slice(0,10).split('-');return a.length===3?a[2]+'.'+a[1]+'.'+a[0]:'—'};
  const dtLabel=x=>x?dateLabel(x)+(x.includes('T')?' '+x.slice(11,16):''):'—';
@@ -110,7 +112,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const registered=records.filter(r=>['kayit','on_kayit'].includes(r.outcome)).length;
   const pending=records.filter(r=>['beklemede','ilk_randevu','erteleme','dusunecek'].includes(r.outcome)).length;
   const future=records.filter(r=>r.appointment_date&&r.appointment_date>=today()).length;
-  const late=records.filter(r=>r.followup_date&&r.followup_date<today()&&!['kayit','on_kayit','olumsuz','baska_okula_kayit'].includes(r.outcome)).length;
+  const late=records.filter(r=>r.followup_date&&r.followup_date<today()&&!closedOutcomes.has(r.outcome)).length;
   const potential=records.reduce((sum,r)=>sum+(Number(r.quoted_amount)||0),0);
   return {total,registered,pending,future,late,potential};
  }
@@ -179,8 +181,10 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    '<div class="appt-pagination"><span>'+allRows.length+' kaydın '+(allRows.length?((page-1)*pageSize+1):0)+'–'+Math.min(page*pageSize,allRows.length)+' arası · Sütunları sağa/sola kaydırabilirsiniz.</span><div><button class="btn sm" id="apptPagePrev" '+(page<=1?'disabled':'')+'>‹ Önceki</button><span>Sayfa '+page+' / '+pages+'</span><button class="btn sm" id="apptPageNext" '+(page>=pages?'disabled':'')+'>Sonraki ›</button></div></div></div>';
  }
  function taskFor(id){
-  const link=(S().taskLinks||[]).find(x=>x.appointment_id===id);
-  return link?.task&&!link.task.deleted_at?link.task:null;
+  const appointment=S().rows.find(r=>r.id===id);
+  if(!appointment||appointment.deleted_at||closedOutcomes.has(appointment.outcome))return null;
+  const task=(S().taskLinks||[]).find(x=>x.appointment_id===id)?.task;
+  return task&&!task.deleted_at&&activeTaskStatuses.has(task.status)?task:null;
  }
  function taskButton(id){
   const task=taskFor(id);
@@ -188,7 +192,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
  }
  function taskQueue(){
   const all=filterRows().map(r=>({r,t:taskFor(r.id)}))
-   .filter(x=>x.t&&!['tamamlandi','iptal'].includes(x.t.status))
+   .filter(x=>x.t)
    .sort((a,b)=>(a.t.due_date||'9999').localeCompare(b.t.due_date||'9999')||(Number(b.r.source_record_id)||0)-(Number(a.r.source_record_id)||0));
   const late=all.filter(x=>x.t.due_date&&x.t.due_date<today()).length;
   const current=all.filter(x=>x.t.due_date===today()).length;
