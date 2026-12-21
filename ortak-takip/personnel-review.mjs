@@ -16,12 +16,12 @@ export function createPersonnelReview({sb,WS,state,esc,date,memberName,openMeeti
    if(!active()||!(await rpc("capabilities"))?.enabled||!active())return;
   }catch{return} // Disabled by server or unavailable.
   root.hidden=false;
-  root.innerHTML='<details class="panel" open><summary><strong>Personel Disiplin İncelemesi</strong></summary><p class="muted">Geciken görev adaydır, ihmal kararı değildir. </p><div class="row"><button type="button" class="btn" disabled aria-describedby="review-rate-note">Oran belirle</button><small id="review-rate-note" class="muted">Bu bölüm inceleme içindir. Ücret kesintisi ve bordro bağlı değildir.</small></div><p role="status" data-review-status></p><div data-review-body></div></details>';
-  const body=root.querySelector("[data-review-body]"), status=root.querySelector("[data-review-status]");
+  root.innerHTML='<details class="panel hr-followup"><summary class="hr-followup-heading"><span>Personel Disiplin İncelemesi</span><span class="hr-followup-count" data-review-count aria-label="İnceleme adayı sayısı">…</span></summary><div class="hr-followup-content"><p class="muted">Geciken görev adaydır, ihmal kararı değildir. Bordroya aktarım yapılmaz.</p><p role="status" data-review-status></p><div data-review-body></div></div></details>';
+  const body=root.querySelector("[data-review-body]"), status=root.querySelector("[data-review-status]"), countLabel=root.querySelector("[data-review-count]");
   const escText=v=>esc(String(v??""));
   let epoch=0;
   function formContent(inner,label){
-   body.innerHTML='<form class="formgrid">'+inner+'<div class="span2 row"><button class="btn primary" type="submit">'+label+'</button><button class="btn" type="button" data-review-back>Listeye dön</button></div></form>';
+   body.innerHTML='<form class="formgrid">'+inner+'<div class="span2 hr-followup-actions"><button class="btn primary" type="submit">'+label+'</button><button class="btn" type="button" data-review-back>Listeye dön</button></div></form>';
    body.querySelector("[data-review-back]").onclick=()=>void load();
    return body.querySelector("form");
   }
@@ -53,8 +53,10 @@ export function createPersonnelReview({sb,WS,state,esc,date,memberName,openMeeti
    try{
     const [cases,candidates]=await Promise.all([rpc("list"),rpc("candidates")]);
     if(!active()||mark!==epoch)return;status.textContent="";
-    body.innerHTML='<h3>İnceleme dosyaları</h3>'+((cases||[]).map(x=>'<p><button class="btn sm" data-review-case="'+escText(x.id)+'">Dosyayı aç</button> '+escText(memberName(x.executor_id))+' · '+escText(STAGES[x.stage])+'</p>').join("")||'<p class="muted">Henüz dosya yok.</p>')+
-     '<h3>Geciken görev adayları</h3><p class="muted">Son tarihi geçmiş, aktif ve sorumlusu atanmış görevler. Kontrol bekleyenler burada listelenmez.</p>'+((candidates||[]).map((x,i)=>'<p><button class="btn sm" data-review-open="'+i+'">İncele</button> '+escText(x.title)+' · '+escText(date(x.due_date))+'</p>').join("")||'<p class="muted">İnceleme adayı yok.</p>');
+    countLabel.textContent=(candidates||[]).length+" aday";
+    const card=(heading,meta,button)=>'<li><div><strong>'+heading+'</strong><small>'+meta+'</small></div>'+button+'</li>';
+    body.innerHTML='<h3>Geciken görev adayları</h3>'+((candidates||[]).length?'<ul class="hr-followup-cards">'+candidates.map((x,i)=>card(escText(x.title),escText(memberName(x.executor_id))+' · Son tarih: '+escText(date(x.due_date)),'<button type="button" class="btn sm primary" data-review-open="'+i+'">İncele</button>')).join("")+'</ul>':'<p class="muted">İnceleme adayı yok.</p>')+
+     '<details class="hr-followup-group"'+((cases||[]).length&&(candidates||[]).length===0?' open':'')+'><summary>İnceleme dosyaları <span class="hr-followup-count">'+(cases||[]).length+'</span></summary>'+((cases||[]).length?'<ul class="hr-followup-cards">'+cases.map(x=>card(escText(memberName(x.executor_id)),escText(STAGES[x.stage]),'<button type="button" class="btn sm" data-review-case="'+escText(x.id)+'">Dosyayı aç</button>')).join("")+'</ul>':'<p class="muted">Henüz dosya yok.</p>')+'</details>';
     body.querySelectorAll("[data-review-case]").forEach(b=>b.onclick=()=>void show(b.dataset.reviewCase));
     body.querySelectorAll("[data-review-open]").forEach(b=>b.onclick=()=>{
      const x=candidates[Number(b.dataset.reviewOpen)];if(!x)return;epoch++;
@@ -63,7 +65,7 @@ export function createPersonnelReview({sb,WS,state,esc,date,memberName,openMeeti
       '<label class="span2"><input type="checkbox" name="context_checked" required> Mazeret ve dış etkenler kontrol edildi.</label>',"İnceleme dosyasını aç");
      void run(f,"open",d=>({task_id:x.id,expected_executor:x.executor_id,expected_due:x.due_date,note:d.get("note"),assignment_checked:d.has("assignment_checked"),context_checked:d.has("context_checked")}),c=>show(c.id));
     });
-   }catch(e){if(mark===epoch)error(e)}
+   }catch(e){if(active()&&mark===epoch){countLabel.textContent="!";error(e);const retry=document.createElement("button");retry.className="btn";retry.textContent="Tekrar dene";retry.onclick=()=>void load();body.append(retry)}}
   }
   async function show(id){
    const mark=++epoch;body.replaceChildren();status.textContent="Dosya yükleniyor…";

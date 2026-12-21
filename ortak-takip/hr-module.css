@@ -120,3 +120,40 @@
  .hr-module .hr-leave-table tbody tr{grid-template-columns:minmax(0,1fr);gap:8px}
  .hr-module .hr-leave-table tbody td:nth-child(4){grid-column:1;grid-row:auto}
 }
+
+/* Compact, touch-friendly owner-only task and discipline panels. */
+.panel.hr-followup{margin-bottom:10px;min-width:0;overflow-wrap:anywhere;padding:0}
+.hr-followup>summary,.hr-followup-group>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;list-style:none;padding:10px 14px;color:#183550}
+.hr-followup>summary::-webkit-details-marker,.hr-followup-group>summary::-webkit-details-marker{display:none}
+.hr-followup>summary::after,.hr-followup-group>summary::after{content:"";flex:0 0 7px;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 2px 3px 3px}
+.hr-followup[open]>summary::after,.hr-followup-group[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
+.hr-followup-heading{font-weight:750}
+.hr-followup-count{margin-left:auto;background:#e6eef7;color:#183e64;padding:3px 8px;border-radius:20px;font-size:12px;white-space:nowrap}
+.hr-followup-content{padding:0 14px 14px}
+.hr-followup-content p{margin:6px 0 10px;line-height:1.45}
+.hr-followup-content h3{font-size:15px;margin:10px 0}
+.hr-followup-content [role=status]:empty{display:none}
+.hr-followup-toolbar,.hr-followup-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.hr-followup-toolbar p{flex:1 1 160px}
+.hr-followup-actions{justify-content:flex-start}
+.hr-followup-group{border:1px solid #dbe5ef;border-radius:10px;margin-top:8px;background:#f6f9fc}
+.hr-followup-group>summary{font-weight:650;font-size:14px}
+.hr-followup-group>p,.hr-followup-group>button{margin:3px 10px 10px}
+.hr-followup ul{list-style:none;padding:0;margin:0 0 8px}
+.hr-followup-group ul{margin:0 8px 8px}
+.hr-followup li{padding:10px;margin-top:6px;background:#fff;border:1px solid #dbe5ef;border-radius:9px;line-height:1.45}
+.hr-followup li small{display:block;margin-top:3px;color:#425974}
+.hr-followup-cards li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hr-followup-cards li>div{min-width:0}
+.hr-followup-cards li>.btn{flex:none}
+.hr-followup button.btn{min-height:44px}
+.hr-followup button[hidden]{display:none!important}
+.hr-followup summary:focus-visible,.hr-followup .btn:focus-visible{outline:2px solid #165796;outline-offset:2px}
+@media(max-width:530px){
+ .hr-followup-content .formgrid{grid-template-columns:minmax(0,1fr)}
+ .hr-followup .hr-followup-content .formgrid>*{grid-column:1/-1;min-width:0}
+ .hr-followup .formgrid select,.hr-followup .formgrid textarea{width:100%;min-width:0;max-width:100%}
+ .hr-followup-actions .btn{flex:1 1 140px}
+ .hr-followup .formgrid label:has(input[type=checkbox]){min-height:44px;display:flex;align-items:flex-start;gap:8px}
+ .hr-followup .formgrid input[type=checkbox]{width:auto;flex:none;margin-top:4px}
+}
