@@ -1,4 +1,5 @@
 export function createDoorShortcutAction({invoke,allowed,notice,setEnabled,uuid=()=>crypto.randomUUID(),now=()=>Date.now()}){
+ const repeatWait=3_000, uncertainWait=60_000;
  let busy=false, ready=false, next=0;
  async function probe(){
   setEnabled(false);
@@ -13,17 +14,19 @@ export function createDoorShortcutAction({invoke,allowed,notice,setEnabled,uuid=
  }
  async function press(){
   if(!allowed()||!ready||busy||now()<next)return;
-  busy=true;next=now()+60_000;setEnabled(false);
+  busy=true;let wait=uncertainWait;setEnabled(false);
   notice("Açma komutu gönderiliyor…");
   try{
    const {data,error}=await invoke({action:"open",key:uuid()});
+   const accepted=!error&&data?.accepted===true, blocked=error?.context?.status===409;
+   if(accepted||blocked)wait=repeatWait;
    if(!allowed())return;
-   notice(!error&&data?.accepted===true?"Açma komutu kabul edildi.":"Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");
+   notice(accepted?"Açma komutu kabul edildi. 3 saniye sonra tekrar basabilirsiniz.":blocked?"Yeni komut için bekleniyor. Biraz sonra tekrar deneyin.":"Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");
   }catch{if(allowed())notice("Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");}
-  finally{busy=false;}
+  finally{next=now()+wait;busy=false;}
  }
  function unlockAfterWait(){if(allowed()&&ready&&!busy&&now()>=next)setEnabled(true);}
- return {probe,press,unlockAfterWait};
+ return {probe,press,unlockAfterWait,remaining:()=>Math.max(0,next-now())};
 }
 export function mountDoorShortcut({root,sb,authorized,installPrompt,isInstalled,dashboardHref="./"}){
  if(!root||window.top!==window.self||!authorized())return;
@@ -43,7 +46,7 @@ export function mountDoorShortcut({root,sb,authorized,installPrompt,isInstalled,
   tip.textContent=/iPhone|iPad|iPod/i.test(navigator.userAgent)?"Safari’de Paylaş → Ana Ekrana Ekle.":"Chrome’da ⋮ → Ana ekrana ekle. WhatsApp içinden açtıysanız önce Chrome’da açın.";
   tip.hidden=!tip.hidden;
  };
- open.addEventListener("click",ev=>{if(!ev.isTrusted||!shown())return;void action.press().finally(()=>{if(shown())setTimeout(action.unlockAfterWait,60_000);});});
+ open.addEventListener("click",ev=>{if(!ev.isTrusted||!shown())return;void action.press().finally(()=>{if(shown())setTimeout(action.unlockAfterWait,action.remaining());});});
  document.addEventListener("visibilitychange",()=>{if(shown()&&!document.hidden)action.unlockAfterWait();});
  window.addEventListener("offline",()=>{if(shown()){open.disabled=true;status.textContent="İnternet bağlantısı yok."; }});
  window.addEventListener("online",()=>{if(shown())void action.probe();});
