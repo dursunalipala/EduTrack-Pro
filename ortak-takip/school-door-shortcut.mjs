@@ -25,12 +25,13 @@ export function createDoorShortcutAction({invoke,allowed,notice,setEnabled,uuid=
  function unlockAfterWait(){if(allowed()&&ready&&!busy&&now()>=next)setEnabled(true);}
  return {probe,press,unlockAfterWait};
 }
-export function mountDoorShortcut({root,sb,authorized,installPrompt,isInstalled}){
+export function mountDoorShortcut({root,sb,authorized,installPrompt,isInstalled,dashboardHref="./"}){
  if(!root||window.top!==window.self||!authorized())return;
  const marker=Symbol();
  root._doorMarker=marker;
  const shown=()=>authorized()&&root.isConnected&&root._doorMarker===marker;
- root.innerHTML='<section class="ds-screen"><div class="ds-card"><div class="ds-brand"><img src="./assets/ek-logo.svg" alt="">Ortak Takip</div><h1>Okul kapısı</h1><button class="ds-open" type="button" disabled aria-describedby="doorShortcutStatus"><svg aria-hidden="true" viewBox="0 0 64 64" fill="none"><path d="M11 55h33M16 55V11h26v44M20 13l15 6v39l-15-4z" stroke="#baffed" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="29" cy="38" r="1.8" fill="#dffff7"/><path d="M40 30h16m-5-5 5 5-5 5" stroke="#83ffd4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52" cy="14" r="3" fill="#a7ffcf"/></svg><span>Kapıyı Aç</span></button><p class="ds-status" id="doorShortcutStatus" role="status">Personel yetkisi kontrol ediliyor…</p><div class="ds-links"><button type="button" data-door-install>Ana Ekrana Ekle</button><a href="./">Ortak Takip’e dön</a></div><p class="ds-install-help" hidden></p></div></section>';
+ root.innerHTML='<section class="ds-screen"><div class="ds-card"><div class="ds-brand"><img src="./assets/ek-logo.svg" alt="">Ortak Takip</div><h1>Okul kapısı</h1><button class="ds-open" type="button" disabled aria-describedby="doorShortcutStatus"><svg aria-hidden="true" viewBox="0 0 64 64" fill="none"><path d="M11 55h33M16 55V11h26v44M20 13l15 6v39l-15-4z" stroke="#baffed" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="29" cy="38" r="1.8" fill="#dffff7"/><path d="M40 30h16m-5-5 5 5-5 5" stroke="#83ffd4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52" cy="14" r="3" fill="#a7ffcf"/></svg><span>Kapıyı Aç</span></button><p class="ds-status" id="doorShortcutStatus" role="status">Personel yetkisi kontrol ediliyor…</p><div class="ds-links"><button type="button" data-door-install>Ana Ekrana Ekle</button><a data-door-dashboard href="./">Ortak Takip’e geç</a></div><p class="ds-install-help" hidden></p></div></section>';
+ root.querySelector("[data-door-dashboard]").href=dashboardHref;
  const open=root.querySelector(".ds-open"),status=root.querySelector(".ds-status"),add=root.querySelector("[data-door-install]"),tip=root.querySelector(".ds-install-help");
  const action=createDoorShortcutAction({invoke:body=>sb.functions.invoke("ortak-takip-school-door",{body}),allowed:()=>shown()&&!document.hidden&&navigator.onLine!==false,notice:t=>{status.textContent=t;},setEnabled:x=>{open.disabled=!x;}});
  const maybeInstall=()=>{add.hidden=isInstalled();};
