@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+// Install @electric-sql/pglite@0.3.10 outside this repository; set PGLITE_MODULE to its entry point.
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [w,w2,owner,manager,staff,board,other,late,onTime,review]=[1,2,10,11,12,20,21,30,31,32].map(id);
+await db.exec(`
+ create role anon; create role authenticated; create role service_role;
+ create schema private; grant usage on schema private to authenticated; create schema auth;
+ create function auth.uid() returns uuid language sql as $$select nullif(current_setting('req.test_user',true),'')::uuid$$;
+ create table public.workspace_members(workspace_id uuid,user_id uuid,role text,is_active boolean,archived_at timestamptz,deactivated_at timestamptz);
+ create table public.tasks(id uuid,workspace_id uuid,title text,executor_id uuid,school_unit text,due_date date,status text,deleted_at timestamptz);
+ create table public.meetings(id uuid,workspace_id uuid,title text,type text,status text,archived_at timestamptz,starts_at timestamptz);
+ create table public.meeting_minutes(meeting_id uuid,status text);
+ create table public.meeting_agenda(id uuid primary key default gen_random_uuid(),meeting_id uuid,proposed_by uuid,title text);
+ create table public.meeting_decisions(id uuid primary key default gen_random_uuid(),meeting_id uuid,agenda_id uuid,decision_text text,status text,approved_at timestamptz,approved_by uuid);
+ create table private.meeting_review_versions(id uuid primary key,decision_id uuid,version integer,draft text,status text,finalized_at timestamptz);
+ create table private.meeting_review_responses(review_id uuid,user_id uuid,choice text);
+ insert into public.workspace_members values ('${w}','${owner}','owner',true,null,null),('${w}','${manager}','manager',true,null,null),('${w}','${staff}','member',true,null,null);
+ insert into public.tasks values
+ ('${late}','${w}','Örnek gecikme','${staff}','aksam',current_date-8,'devam_ediyor',null),
+ ('${onTime}','${w}','Gelecek görev','${staff}','aksam',current_date+8,'devam_ediyor',null),
+ ('${review}','${w}','Kontrol bekleyen','${staff}','aksam',current_date-8,'kontrol_bekliyor',null);
+ insert into public.meetings values ('${board}','${w}','Kurul örneği','board','scheduled',null,now()),
+ ('${other}','${w2}','Başka kurum','board','scheduled',null,now());
+`);
+await db.exec(readFileSync(new URL('../migrations/20261221105700_personnel_review_v1.sql',import.meta.url),'utf8'));
+const as=async(role,user)=>{await db.exec('reset role; set role '+role);await db.query("select set_config('req.test_user',$1,false)",[user])};
+const rpc=async(action,p={},ws=w)=>(await db.query('select public.personnel_review_v1($1,$2,$3::jsonb) as v',[ws,action,JSON.stringify(p)])).rows[0].v;
+await as('authenticated',owner);
+assert.deepEqual(await rpc('capabilities'),{enabled:false});
+await assert.rejects(rpc('list'),/etkin değil/);
+await db.exec(`reset role; insert into private.personnel_review_enabled values ('${w}'),('${w2}')`);
+await as('authenticated',manager);
+await assert.rejects(rpc('list'),/erişim yok/);
+await assert.rejects(db.exec('select * from private.personnel_review_cases'),/permission denied/);
+await as('anon','');await assert.rejects(rpc('capabilities'),/permission denied/);
+await as('authenticated',owner);
+await assert.rejects(rpc('list',{},w2),/erişim yok/);
+assert.deepEqual((await rpc('candidates')).map(x=>x.id),[late]);
+const payload={task_id:late,expected_executor:staff,expected_due:(await rpc('candidates'))[0].due_date,note:'Özel deneme notu',assignment_checked:true,context_checked:true};
+await assert.rejects(rpc('open',{...payload,task_id:onTime}),/Atama veya son tarih/);
+await assert.rejects(rpc('open',{...payload,expected_executor:owner}),/Atama veya son tarih/);
+await assert.rejects(rpc('open',{...payload,task_id:review}),/süresi geçmiş/);
+let c=await rpc('open',payload);
+assert.equal((await rpc('open',payload)).id,c.id);
+assert.equal((await rpc('candidates')).length,0);
+await assert.rejects(rpc('submit_board',{id:c.id,version:c.version,meeting_id:board,result:'no_action'}),/Savunma/);
+c=await rpc('defense',{id:c.id,version:c.version,note:'Özel savunma notu',defense_status:'received'});
+const proposal={id:c.id,version:c.version,meeting_id:board,result:'no_action',board_scope_checked:true};
+await assert.rejects(rpc('submit_board',{...proposal,board_scope_checked:false}),/Kurul yetkisini/);
+await assert.rejects(rpc('submit_board',{...proposal,meeting_id:other}),/Yönetim Kurulu/);
+await assert.rejects(rpc('submit_board',{...proposal,result:'deduction'}),/kapalı/);
+c=await rpc('submit_board',proposal);
+assert.equal(c.stage,'submitted');
+assert.ok(!c.decision_text.includes('Özel'));
+assert.ok(!c.decision_text.includes(staff));
+await assert.rejects(rpc('submit_board',proposal),/başka oturumda/);
+const check={id:c.id,version:c.version};
+await assert.rejects(rpc('sync_board',check),/kesinleşmeden/);
+// Simulate the records written by the existing Meeting Center finalization RPC.
+await db.exec('reset role;');
+await db.query("update public.meeting_decisions set status='approved',approved_at=now() where id=$1",[c.decision_id]);
+await as('authenticated',owner);
+await assert.rejects(rpc('sync_board',check),/kesinleşmeden/);
+await db.exec('reset role;');
+await db.query("insert into private.meeting_review_versions values($1,$2,1,$3,'final',now())",[onTime,c.decision_id,'Edited text']);
+await db.query("insert into private.meeting_review_versions values($1,$2,2,$3,'final',now())",[review,c.decision_id,c.decision_text]);
+await db.query("insert into private.meeting_review_responses values($1,$2,'approve'),($3,$2,'approve'),($3,$4,'pending')",[onTime,owner,review,manager]);
+await as('authenticated',owner);
+await assert.rejects(rpc('sync_board',check),/kesinleşmeden/);
+await db.exec('reset role;');
+await db.query("update private.meeting_review_responses set choice='approve' where review_id=$1",[review]);
+await db.query("update public.meeting_decisions set status='draft' where id=$1",[c.decision_id]);
+await db.query("update public.meeting_decisions set status='approved',approved_by=$2,approved_at=now() where id=$1",[c.decision_id,owner]);
+await as('authenticated',owner);
+assert.equal((await rpc('get',{id:c.id})).stage,'closed');
+await assert.rejects(rpc('sync_board',check),/başka oturumda/);
+await assert.rejects(rpc('withdraw',{id:c.id,version:c.version+1,note:'Deneme'}),/Yalnız kurula/);
+await db.exec('reset role;');
+assert.equal((await db.query('select status from public.tasks where id=$1',[late])).rows[0].status,'devam_ediyor');
+assert.deepEqual((await db.query('select event from private.personnel_review_events order by created_at')).rows.map(x=>x.event),['opened','defense_recorded','submitted_to_board','board_final_verified']);
+await db.close();
+console.log('Personnel review integration: disabled-by-default, role/workspace, candidate rules, duplicate guard, unchanged/fully voted board decision, no task mutation all passed.');
