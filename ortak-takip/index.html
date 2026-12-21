@@ -3,7 +3,16 @@
 <meta name="theme-color" content="#142c49"><meta name="application-name" content="Ortak Takip"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Ortak Takip">
 <link id="appManifest" rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./school-door-shortcut.css?v=20261221"><link rel="stylesheet" href="./reporting-module.css"><link rel="stylesheet" href="./appointments-module.css?v=20261215-card-contrast"><link rel="stylesheet" href="./hr-module.css"><link rel="icon" type="image/svg+xml" href="./assets/ek-logo.svg"><link id="appTouchIcon" rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
 <title>Ortak Takip | Yönetim Paneli</title>
-<script>if(top===self&&new URLSearchParams(location.search).get("view")==="kapi-kisayol"){document.documentElement.dataset.doorShortcut="";document.title="Kapıyı Aç · Ortak Takip";document.getElementById("appManifest").href="./kapi.webmanifest";document.getElementById("appTouchIcon").href="./icons/okul-kapisi-192.png";document.querySelector('link[rel="icon"]').href="./icons/okul-kapisi-192.png";document.querySelector('link[rel="icon"]').type="image/png";document.querySelector('meta[name="apple-mobile-web-app-title"]').content="Kapıyı Aç";}</script>
+<script>
+if(top===self){
+ const explicit=new URLSearchParams(location.search).get("view")==="kapi-kisayol";
+ const home=(location.pathname==="/"||location.pathname==="/index.html")&&!location.search&&!location.hash;
+ const installed=(window.matchMedia?.("(display-mode: standalone)")?.matches||navigator.standalone===true)
+  &&window.matchMedia?.("(pointer: coarse)")?.matches;
+ if(explicit||(home&&installed))document.documentElement.dataset.doorShortcut="";
+ if(explicit){document.title="Kapıyı Aç · Ortak Takip";document.getElementById("appManifest").href="./kapi.webmanifest";document.getElementById("appTouchIcon").href="./icons/okul-kapisi-192.png";document.querySelector('link[rel="icon"]').href="./icons/okul-kapisi-192.png";document.querySelector('link[rel="icon"]').type="image/png";document.querySelector('meta[name="apple-mobile-web-app-title"]').content="Kapıyı Aç";}
+}
+</script>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;color:#1b2e45;background:#f4f7fb}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.hide{display:none!important}
 aside{width:252px;background:#142c49;color:#dbe8f7;position:fixed;inset:0 auto 0 0;padding:26px 16px;display:flex;flex-direction:column;z-index:5}.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:850;color:white;letter-spacing:-.7px;margin:0 8px 34px}.logo{width:37px;height:37px;border-radius:11px;background:#29b4b6;display:grid;place-items:center;font-size:23px;color:#fff}.nav{display:flex;flex-direction:column;gap:5px}.nav button{border:0;color:#c1d4e7;background:transparent;text-align:left;padding:13px 14px;border-radius:10px;font-weight:600}.nav button:hover,.nav button.active{background:#284766;color:white}.nav .ic{display:inline-block;min-width:28px}.sidefoot{margin-top:auto;padding:16px 9px 0;border-top:1px solid #36516e;font-size:12px;color:#9bb4cd;overflow-wrap:anywhere}.sidefoot button{color:#fff;background:#27435d;border:0;padding:9px 13px;border-radius:7px;margin-top:12px;width:100%}
@@ -2310,8 +2319,8 @@ state.role=me.role;
   $("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
   if(!document.hidden){backgroundSince=null;storeSecurityTimestamp(BACKGROUND_STORAGE_KEY,0);recordSecurityActivity(true);}
   const authorized=()=>state.user?.id===uid&&!securityLocked&&!securityLoggingOut&&passkeyGateUnlocked&&!$("#shell").classList.contains("hide");
-  try{const {mountDoorShortcut}=await import("./school-door-shortcut.mjs?v=20261221");if(authorized())mountDoorShortcut({root,sb,authorized,isInstalled:installedAsApp,installPrompt:async()=>{if(!installPromptEvent)return false;const prompt=installPromptEvent;installPromptEvent=null;await prompt.prompt();await prompt.userChoice;return true;}});}
-  catch{if(authorized())root.innerHTML='<section class="ds-screen"><div class="ds-card"><p role="status">Kapı kısayolu yüklenemedi.</p><div class="ds-links"><a href="./kapi.html">Yeniden dene</a></div></div></section>';}
+  try{const {mountDoorShortcut}=await import("./school-door-shortcut.mjs?v=20261221-app-launch");if(authorized())mountDoorShortcut({root,sb,authorized,dashboardHref:"./?panel=1",isInstalled:installedAsApp,installPrompt:async()=>{if(!installPromptEvent)return false;const prompt=installPromptEvent;installPromptEvent=null;await prompt.prompt();await prompt.userChoice;return true;}});}
+  catch{if(authorized())root.innerHTML='<section class="ds-screen"><div class="ds-card"><p role="status">Kapı kısayolu yüklenemedi.</p><div class="ds-links"><a href="./kapi.html">Yeniden dene</a><a href="./?panel=1">Ortak Takip’e geç</a></div></div></section>';}
   return;
  }
  usageStart();$("#sideemail").textContent=user.email||"";$("#userrole").textContent=labels[state.role]||state.role;$("#avatar").textContent=personInitials(user.user_metadata?.full_name||user.email||"OT");await refresh(true);if(state.user?.id!==user.id)return;$("#auth").classList.add("hide");$("#shell").classList.remove("hide");dismissBootSplash();
