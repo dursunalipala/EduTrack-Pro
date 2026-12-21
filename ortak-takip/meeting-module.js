@@ -27,7 +27,7 @@ export function meetingMinutesPdfSpec(c,verifyUrl,dt){
   ]
  };
 }
-export function createMeetingModule({sb,WS,state,esc,toast,onAskAI,loadPdfMake}){
+export function createMeetingModule({sb,WS,state,esc,toast,onAskAI,loadPdfMake,openStandardTask}){
  const types={board:"Yönetim Kurulu",partners:"Ortaklar",school_management:"Okul Yönetimi",teachers:"Öğretmenler Kurulu",department:"Zümre / Kurul",mem:"MEM Müdürler Toplantısı",other:"Diğer"};
  let rows=[],selected=null,focusRow=null,focusCertificate=null,focusSection=null,detailPane=null,focusInvite=false,jumpToDetail=false,archiveEnabled=false,showArchive=false,archivedRows=[],loading=false,problem="",aiOpen=false;
  const statusNames={requested:"Talep Edildi",scheduled:"Planlandı",in_progress:"Devam Ediyor",minutes_pending:"Tutanak Bekleniyor",completed:"Tamamlandı",cancelled:"İptal Edildi"};
@@ -235,39 +235,10 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI,loadPdfMake})
    if(item.task){actions.append(taskLink(item.task,item.removed));continue;}
    const open=document.createElement("button");open.type="button";open.className="btn sm";open.textContent="Göreve dönüştür";actions.append(open);
    open.onclick=()=>{
-    if(!row.isConnected||selected!==id)return;
-    let form=row.querySelector(".meeting-decision-task-form");if(form){form.querySelector("input")?.focus();return;}
-    form=document.createElement("form");form.className="meeting-decision-task-form";
-    form.innerHTML='<label>Görev başlığı<input name="taskTitle" maxlength="240" required></label><label>Görev açıklaması<textarea name="taskDescription" rows="4" maxlength="12000"></textarea></label>'+
-    '<label>Sorumlu<select name="taskAssignee" required></select></label><label>Son tarih<input name="taskDue" type="date" required></label>'+
-    '<p class="meeting-muted">Başlık ve açıklama Görev Takibi’nde yetkili yöneticilere ve seçtiğiniz sorumluya görünür. Özel toplantı bilgilerini gerekiyorsa çıkarın. Görev kaydedilince normal görev bildirimi oluşur.</p>'+
-    '<div class="meeting-actions"><button type="submit" class="btn primary">Görevi oluştur ve ata</button><button type="button" class="btn" data-task-cancel>Vazgeç</button></div><p role="status" class="meeting-muted"></p>';
-    row.append(form);
-    const field=k=>form.elements.namedItem(k);
-    field("taskTitle").value=d.decision_text.trim().replace(/\s+/g," ").slice(0,120);
-    field("taskDescription").value=d.decision_text;
-    field("taskDue").value=d.due_date||"";
-    const assignee=field("taskAssignee");assignee.add(new Option("Sorumlu seçin",""));
-    for(const p of data.assignees||[])assignee.add(new Option(p.name,p.id));
-    if(item.suggested&&data.assignees.some(p=>p.id===item.suggested))assignee.value=item.suggested;
-    const status=form.querySelector("[role=status]"),submit=form.querySelector("[type=submit]");
-    if(!data.assignees?.length){submit.disabled=true;status.textContent="Görev alabilecek aktif bir hesap bulunamadı.";}
-    form.querySelector("[data-task-cancel]").onclick=()=>{form.remove();open.focus();};
-    field("taskTitle").focus();
-    form.onsubmit=async event=>{
-     event.preventDefault();if(submit.disabled||!row.isConnected||selected!==id)return;
-     const title=field("taskTitle").value.trim(),description=field("taskDescription").value.trim(),due=field("taskDue").value;
-     if(title.length<3||!assignee.value||!due){status.textContent="Başlık, sorumlu ve son tarih zorunludur.";return}
-     submit.disabled=true;status.textContent="Görev oluşturuluyor…";
-     try{
-      const r=await rpc("create",{decision:d.id,title,description,assignee:assignee.value,due});
-      if(!row.isConnected||selected!==id)return;
-      if(r.error||!validMeetingId(r.data?.task)){status.textContent=r.error?.message||"Görev oluşturulamadı.";return}
-      open.replaceWith(taskLink(r.data.task,false));form.remove();
-      toast(r.data.existing?"Bu karar zaten bir göreve bağlı.":"Görev oluşturuldu ve sorumluya atandı.");
-     }catch{if(form.isConnected)status.textContent="Görev oluşturulamadı. Yeniden deneyin.";}
-     finally{if(form.isConnected)submit.disabled=false;}
-    };
+    if(!row.isConnected||selected!==id||typeof openStandardTask!=="function")return;
+    openStandardTask({meeting:id,kind:"decision",source:d.id,item:null,title:d.decision_text.trim().replace(/\s+/g," ").slice(0,120),
+     description:d.decision_text,due:d.due_date||"",onSaved:saved=>{if(row.isConnected)open.replaceWith(taskLink(saved.task,saved.removed));}});
+
    };
   }
  }
@@ -596,38 +567,10 @@ export function createMeetingModule({sb,WS,state,esc,toast,onAskAI,loadPdfMake})
    if(item.task){head.append(linked(item.task,item.removed));continue;}
    const open=document.createElement("button");open.type="button";open.className="btn sm";open.textContent="Görev hazırla";head.append(open);
    open.onclick=()=>{
-    if(!row.isConnected||selected!==id)return;
-    if(row.querySelector("form")){row.querySelector("select").focus();return;}
-    const form=document.createElement("form");form.className="meeting-decision-task-form";row.append(form);
-    form.innerHTML='<label>Görev başlığı<input name="title" maxlength="240" required></label><label>Görev açıklaması<textarea name="description" rows="4" maxlength="12000"></textarea></label>'+
-     '<label>Sorumlu<select name="assignee" required></select></label><label>Son tarih<input name="due" type="date" required></label>'+
-     '<details><summary>Onaylı tutanak maddesi</summary><p class="meeting-minute-text"></p></details>'+
-     '<p class="meeting-muted">Görev açıklaması atadığınız kişiye ve yetkili yöneticilere görünür. Paylaşılmaması gereken ayrıntıları çıkarabilirsiniz.</p>'+
-     '<div class="meeting-actions"><button class="btn primary" type="submit">Görevi oluştur ve ata</button><button class="btn" type="button" data-close-task-form>Vazgeç</button></div><p role="status" aria-live="polite"></p>';
-    const field=key=>form.elements.namedItem(key);
-    field("title").value=item.title;field("description").value=item.excerpt;
-    form.querySelector("details p").textContent=item.excerpt;
-    const picker=field("assignee");picker.add(new Option("Sorumlu seçin",""));
-    for(const p of result.data.assignees||[])picker.add(new Option(p.name,p.id));
-    const status=form.querySelector("[role=status]"),submit=form.querySelector("[type=submit]");
-    if(!result.data.assignees?.length){submit.disabled=true;status.textContent="Görev alabilecek aktif bir hesap bulunamadı.";}
-    form.querySelector("[data-close-task-form]").onclick=()=>{if(!form.dataset.saving){form.remove();open.focus();}};
-    picker.focus();
-    form.onsubmit=async event=>{
-     event.preventDefault();
-     if(submit.disabled||!row.isConnected||selected!==id)return;
-     const title=field("title").value.trim(),description=field("description").value.trim(),assignee=picker.value,due=field("due").value;
-     if(title.length<3||!assignee||!due){status.textContent="Başlık, sorumlu ve son tarih zorunludur.";return;}
-     submit.disabled=true;form.dataset.saving="true";status.textContent="Görev oluşturuluyor…";
-     try{
-      const saved=await rpc("create",{item:item.number,title,description,assignee,due});
-      if(!row.isConnected||selected!==id)return;
-      if(saved.error||!validMeetingId(saved.data?.task)){status.textContent=saved.error?.message||"Görev oluşturulamadı.";return;}
-      open.replaceWith(linked(saved.data.task,saved.data.removed));form.remove();
-      toast(saved.data.existing?"Bu madde zaten bir göreve bağlı.":"Görev oluşturuldu ve sorumluya atandı.");
-     }catch{if(form.isConnected)status.textContent="Görev oluşturulamadı. Yeniden deneyin.";}
-     finally{if(form.isConnected){submit.disabled=false;delete form.dataset.saving;}}
-    };
+    if(!row.isConnected||selected!==id||typeof openStandardTask!=="function")return;
+    openStandardTask({meeting:id,kind:"minutes",source:certificate.id,item:item.number,title:item.title,description:item.excerpt,
+     onSaved:saved=>{if(row.isConnected)open.replaceWith(linked(saved.task,saved.removed));}});
+
    };
   }
  }
