@@ -896,7 +896,7 @@ body *{visibility:hidden!important}
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.105.0";
 import {createInspectionModule} from "./inspection-module.js?v=20261119-docai1";
 import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1";
-import {createAppointmentModule} from "./appointments-module.js?v=20261217-manager-icmal-search";
+import {createAppointmentModule} from "./appointments-module.js?v=20261221-task-closure";
 import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
 import {createFinanceModule} from "./finance-module.js?v=20261206-5";
 import {createPreschoolModule} from "./preschool-module.js?v=20261215-auto-manager";
@@ -940,7 +940,7 @@ const loadDigitalSort=()=>{
 };
 
 document.addEventListener("input",e=>{if(e.target?.id!=="progressStepNames")return;const box=document.querySelector("#progressStepChecks");if(!box)return;const prior=[...box.querySelectorAll("[data-step-done]")].map(x=>x.checked);const names=e.target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,30);box.innerHTML=names.map((title,i)=>'<label><input type="checkbox" data-step-done="'+i+'" '+(prior[i]?"checked":"")+'> '+esc(title)+'</label>').join("");});
-const state={simpleMode:loadSimpleMode(),taskScope:"mine",taskDisplayMode:"cards",simpleTaskStatus:"open",simpleTaskSearch:"",simpleTaskLimit:20,user:null,role:"",view:"overview",tasks:[],deletedTasks:[],showDeletedTasks:false,catalog:[],deletedCatalog:[],showDeletedCatalog:false,catalogStream:"all",catalogCadence:"all",catalogStatus:"all",catalogSection:"all",catalogSearch:"",streams:[],goals:[],events:[],members:[],profiles:[],invites:[],notificationQueue:[],userNotifications:[],notifyPrefs:[],adminSentNotifications:[],adminHistoryLoaded:false,digitalResources:[],digitalAudit:[],digitalCategory:"all",digitalSchool:"all",digitalStatus:"all",digitalSort:loadDigitalSort(),digitalSearch:"",digitalArchive:false,digitalEditingId:null,digitalFormOpen:false,digitalHistoryId:null,teamEmails:{},taskActivities:[],activityRevisions:[],taskAssignmentHistory:[],memberStatusHistory:[],memberStatusTab:"active",performancePeriod:"2026-11",performanceSchool:"all",performanceStream:"all",performancePerson:"all",reportPeriod:"all",reportStream:"all",aiMode:"agenda",aiResult:null,aiStats:null,aiSchoolFilter:"all",aiPersonFilter:"all",aiShowAllOverdue:false,aiMessages:[],aiLastTopic:"overview",aiLoading:false,aiAllowOpenAI:false,aiIncludeDetails:false,month:new Date(),calendarDay:null,search:"",status:"all",stream:"all",quickFilter:"all"};
+const state={simpleMode:loadSimpleMode(),taskScope:"mine",taskDisplayMode:"cards",simpleTaskStatus:"open",simpleTaskSearch:"",simpleTaskLimit:20,user:null,role:"",view:"overview",tasks:[],deletedTasks:[],showDeletedTasks:false,catalog:[],deletedCatalog:[],showDeletedCatalog:false,catalogStream:"all",catalogCadence:"all",catalogStatus:"all",catalogSection:"all",catalogSearch:"",streams:[],goals:[],events:[],members:[],profiles:[],invites:[],notificationQueue:[],userNotifications:[],notifyPrefs:[],adminSentNotifications:[],adminHistoryLoaded:false,digitalResources:[],digitalAudit:[],digitalCategory:"all",digitalSchool:"all",digitalStatus:"all",digitalSort:loadDigitalSort(),digitalSearch:"",digitalArchive:false,digitalEditingId:null,digitalFormOpen:false,digitalHistoryId:null,teamEmails:{},taskActivities:[],activityRevisions:[],taskAssignmentHistory:[],memberStatusHistory:[],memberStatusTab:"active",performancePeriod:"2026-11",performanceSchool:"all",performanceStream:"all",performancePerson:"all",reportPeriod:"all",reportStream:"all",aiMode:"agenda",aiResult:null,aiStats:null,aiSchoolFilter:"all",aiPersonFilter:"all",aiShowAllOverdue:false,aiMessages:[],aiLastTopic:"overview",aiLoading:false,aiAllowOpenAI:false,aiIncludeDetails:false,month:new Date(),calendarDay:null,search:"",status:"all",stream:"all",quickFilter:"open"};
 const labels={taslak:"Taslak",beklemede:"Beklemede",devam_ediyor:"Devam Ediyor",tamamlandi:"Tamamlandı",kontrol_bekliyor:"Kontrol Bekliyor",iptal:"İptal",dusuk:"Düşük",normal:"Normal",yuksek:"Yüksek",kritik:"Kritik",owner:"Admin",manager:"Yönetici",member:"Personel",viewer:"İzleyici"};
 const options=(items,v)=>items.map(x=>'<option value="'+esc(x[0])+'"'+(String(v??"")===String(x[0])?' selected':'')+'>'+esc(x[1])+'</option>').join("");
 const date=s=>s?new Date(s.length===10?s+"T12:00:00":s).toLocaleDateString("tr-TR"):"—";
@@ -2383,6 +2383,18 @@ async function refresh(startup=false){
  }catch(e){if(state.user?.id===uid)error(e);}
  finally{if(!separateRegistrar&&state.user?.id===uid)render();}
 }
+async function refreshAppointmentTaskList(){
+ const uid=state.user?.id;
+ if(!uid)return;
+ try{
+  const {data,error:err}=await sb.from("tasks").select("*").eq("workspace_id",WS).order("created_at",{ascending:false});
+  if(state.user?.id!==uid||state.view!=="tasks")return;
+  if(err)throw err;
+  state.tasks=(data||[]).filter(t=>!t.deleted_at);
+  state.deletedTasks=canManage()?(data||[]).filter(t=>!!t.deleted_at):[];
+  render();
+ }catch(e){if(state.user?.id===uid&&state.view==="tasks")error(e);}
+}
 const streamName=id=>state.streams.find(s=>s.id===id)?.name||"Genel",memberName=id=>state.profiles.find(p=>p.id===id)?.full_name||state.members.find(m=>m.user_id===id)?.user_id.slice(0,8)||"Atanmadı";
 
 const memberWhatsAppPhone=id=>state.profiles.find(p=>p.id===id)?.whatsapp_phone||"";
@@ -2818,7 +2830,6 @@ function simpleTaskRows(){
    if(state.simpleTaskStatus==="late"&&(!openTask(t)||!t.due_date||t.due_date>=day))return false;
    if(state.simpleTaskStatus==="week"&&(!openTask(t)||!t.due_date||t.due_date<day||t.due_date>later))return false;
    if(state.simpleTaskStatus==="done"&&t.status!=="tamamlandi")return false;
-   if(state.simpleTaskStatus!=="done"&&t.status==="tamamlandi")return false;
    if(state.simpleTaskStatus==="review"&&!awaitingMyApproval(t))return false;
    if(state.simpleTaskSearch&&!String(t.title||"").toLocaleLowerCase("tr-TR").includes(state.simpleTaskSearch.toLocaleLowerCase("tr-TR")))return false;
    return true;
@@ -2900,25 +2911,24 @@ function showSimpleTaskRows(){
  '<button class="btn simple-readmore" id="simpleLoadMore">Daha Fazla Göster ('+(rows.length-state.simpleTaskLimit)+' iş)</button>':"";
  $("#simpleLoadMore")?.addEventListener("click",()=>{state.simpleTaskLimit+=20;showSimpleTaskRows()});
 }
-const dashboardTaskFilters=[["all","Tüm görevler"],["review","Onayımı Bekleyenler"],["active","Devam edenler"],["completed","Tamamlananlar"],["overdue","Gecikenler"],["critical","Kritik görevler"]];
+const dashboardTaskFilters=[["open","Açık görevler"],["all","Tüm görevler"],["review","Onayımı Bekleyenler"],["active","Devam edenler"],["completed","Tamamlananlar"],["overdue","Gecikenler"],["critical","Kritik görevler"]];
 function matchesTaskQuickFilter(task,filter=state.quickFilter){
+ if(filter==="open")return openTask(task);
  if(filter==="review")return awaitingMyApproval(task);
  if(filter==="active")return task.status==="devam_ediyor";
  if(filter==="completed")return task.status==="tamamlandi";
  if(filter==="overdue")return !!(task.due_date&&task.due_date<iso(new Date())&&!["tamamlandi","iptal"].includes(task.status));
- if(filter==="critical")return task.priority==="kritik"&&task.status!=="tamamlandi";
- // Tamamlanan görevler yalnızca açıkça Tamamlananlar filtresi seçildiğinde gösterilir.
- return task.status!=="tamamlandi";
+ if(filter==="critical")return task.priority==="kritik"&&openTask(task);
+ return true;
 }
 function filteredTaskRows(){
  return state.tasks.filter(t=>matchesTaskQuickFilter(t)&&
-  (state.quickFilter==="completed"||t.status!=="tamamlandi")&&
   (state.status==="all"||state.status===t.status)&&
   (state.stream==="all"||state.stream===t.workstream_id)&&
   (!state.search||[t.title,t.description].some(x=>String(x||"").toLocaleLowerCase("tr-TR").includes(state.search.toLocaleLowerCase("tr-TR")))));
 }
 function resetTaskFilters(){
- state.quickFilter="all";state.status="all";state.stream="all";state.search="";
+ state.quickFilter="open";state.status="all";state.stream="all";state.search="";
 }
 function openDashboardTaskFilter(key){
  if(!dashboardTaskFilters.some(([value])=>value===key))return;
@@ -2945,7 +2955,7 @@ return dailyManagementBrief()+'<div class="kpi management-kpi">'+(canManage()?st
 function tasksView(){
  if(state.showDeletedTasks&&canManage())return deletedTasksView();
  if(state.simpleMode||isStaff())return simpleTasksView();const can=canManage();
- const filtersActive=state.quickFilter!=="all"||state.status!=="all"||state.stream!=="all"||!!state.search;
+ const filtersActive=state.quickFilter!=="open"||state.status!=="all"||state.stream!=="all"||!!state.search;
  return '<div class="titlebar"><h2>Görev Listesi <span class="muted small">('+filteredTaskRows().length+')</span></h2>'+
   (can?'<button class="btn primary" id="newTask">+ Yeni Görev</button>':'')+
   (can&&state.deletedTasks.length?'<button type="button" class="btn" id="taskTrashToggle">Silinenler ('+state.deletedTasks.length+')</button>':'')+'</div>'+
@@ -3839,7 +3849,7 @@ function bindView(){
  document.querySelectorAll("#simplePriorityPanel [data-edit-task]").forEach(b=>b.onclick=()=>{
   const task=state.tasks.find(t=>t.id===b.dataset.editTask);if(task)openTaskDetail(task);
  });
- document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{if(isStaff()&&!["overview","tasks","digital","appointments","profile","hr","meetings"].includes(b.dataset.view))return;if(b.dataset.view==="tasks"&&state.view!=="tasks"){resetTaskFilters();state.taskDisplayMode="cards"}state.view=b.dataset.view;render()});
+ document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{if(isStaff()&&!["overview","tasks","digital","appointments","profile","hr","meetings"].includes(b.dataset.view))return;const leavingAppointments=state.view==="appointments"&&b.dataset.view==="tasks";if(b.dataset.view==="tasks"&&state.view!=="tasks"){resetTaskFilters();state.taskDisplayMode="cards"}state.view=b.dataset.view;render();if(leavingAppointments)void refreshAppointmentTaskList()});
 if(state.view==="digital")bindDigitalCenter();
 if(state.view==="appointments")appointments.bind();
 if(state.view==="inspection"||state.view==="documents")inspection.bind();
@@ -3957,10 +3967,10 @@ document.querySelectorAll("[data-edit-goal]").forEach(b=>b.onclick=()=>openModal
  [["data-goal-submit","pending"],["data-goal-approve","approved"],["data-goal-return","draft"],["data-goal-reopen","draft"]].forEach(([attr,next])=>
   document.querySelectorAll("["+attr+"]").forEach(b=>b.onclick=()=>changeGoalApproval(b.getAttribute(attr),next,b)));$("#taskModeList")?.addEventListener("click",()=>{state.taskDisplayMode="list";render()});
 $("#taskModeCards")?.addEventListener("click",()=>{state.taskDisplayMode="cards";render()});
-$("#quickFilter")?.addEventListener("change",e=>{state.quickFilter=e.target.value;render()});
+$("#quickFilter")?.addEventListener("change",e=>{state.quickFilter=e.target.value;state.status="all";render()});
 $("#clearTaskFilters")?.addEventListener("click",()=>{resetTaskFilters();render()});
 $("#taskSearch")?.addEventListener("input",e=>{state.search=e.target.value;renderTaskRows()});
-$("#statusFilter")?.addEventListener("change",e=>{state.status=e.target.value;renderTaskRows()});
+$("#statusFilter")?.addEventListener("change",e=>{state.status=e.target.value;if(state.status!=="all")state.quickFilter="all";render()});
 $("#streamFilter")?.addEventListener("change",e=>{state.stream=e.target.value;renderTaskRows()});
 renderTaskRows();
 const selectCalendarDay=(key)=>{state.calendarDay=key;const y=Number(key.slice(0,4)),m=Number(key.slice(5,7))-1;if(state.month.getMonth()!==m||state.month.getFullYear()!==y)state.month=new Date(y,m,1);render();requestAnimationFrame(()=>$("#calendarDayDetail")?.scrollIntoView({behavior:"smooth",block:"nearest"}))};
