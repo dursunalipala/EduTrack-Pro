@@ -21,7 +21,7 @@ export function createDoorShortcutAction({invoke,allowed,notice,setEnabled,uuid=
    const accepted=!error&&data?.accepted===true, blocked=error?.context?.status===409;
    if(accepted||blocked)wait=repeatWait;
    if(!allowed())return;
-   notice(accepted?"Açma komutu kabul edildi. 3 saniye sonra tekrar basabilirsiniz.":blocked?"Yeni komut için bekleniyor. Biraz sonra tekrar deneyin.":"Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");
+   notice(accepted?"Açma komutu kabul edildi.":blocked?"Yeni komut için bekleniyor. Biraz sonra tekrar deneyin.":"Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");
   }catch{if(allowed())notice("Komut doğrulanamadı. Yeniden denemeden önce kapıyı kontrol edin.");}
   finally{next=now()+wait;busy=false;}
  }
