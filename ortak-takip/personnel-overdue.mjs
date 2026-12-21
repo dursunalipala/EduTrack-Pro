@@ -32,8 +32,9 @@ export function createPersonnelOverdue({sb,WS,state,esc,requireActiveSession,isU
   root.hidden=true;
   if(!active()){root.replaceChildren();return;}
   root.hidden=false;
-  root.innerHTML='<section class="panel" aria-labelledby="personnelOverdueTitle"><div class="titlebar"><h2 id="personnelOverdueTitle">Geciken Görevler ve Atamalar</h2><button class="btn sm" type="button" data-overdue-refresh>Yenile</button></div><p class="muted">Canlı görev verisi · Salt okunur. Atamalar o anki kaydı gösterir; gecikme tek başına ihmal değildir.</p><p role="status" aria-live="polite" data-overdue-state></p><div data-overdue-list></div></section>';
+  root.innerHTML='<details class="panel hr-followup"><summary class="hr-followup-heading"><span>Geciken Görevler ve Atamalar</span><span class="hr-followup-count" data-overdue-count aria-label="Görev sayısı">…</span></summary><div class="hr-followup-content"><div class="hr-followup-toolbar"><p class="muted">Güncel atamalar. Gecikme tek başına ihmal değildir.</p><button class="btn sm" type="button" data-overdue-refresh>Yenile</button></div><p role="status" aria-live="polite" data-overdue-state></p><div data-overdue-list></div></div></details>';
   const btn=root.querySelector("[data-overdue-refresh]"), status=root.querySelector("[data-overdue-state]"), out=root.querySelector("[data-overdue-list]");
+  const countLabel=root.querySelector("[data-overdue-count]");
   let busy=false;
   async function load(){
    if(!active()||busy)return;
@@ -69,16 +70,19 @@ export function createPersonnelOverdue({sb,WS,state,esc,requireActiveSession,isU
      ["Uygulayıcısı atanmamış görevler",buckets.unassigned],
      ["Kontrole gönderilmiş görevler",buckets.review]
     ];
-    status.textContent=buckets.assigned.length+" atanmış açık, "+buckets.unassigned.length+" atanmamış, "+buckets.review.length+" kontrol bekleyen görev."+(truncated?" İlk "+max+" kayıt gösteriliyor.":"");
-    out.innerHTML=groups.map(([label,items],index)=>'<details'+(index===0?' open':'')+'><summary>'+label+' ('+items.length+')</summary><ul data-overdue-group="'+index+'"></ul><button type="button" class="btn sm" data-overdue-more="'+index+'"'+(items.length<=8?' hidden':'')+'>Daha fazla göster</button></details>').join("");
-    groups.forEach(([,items],index)=>{
+    const total=buckets.assigned.length+buckets.unassigned.length+buckets.review.length;
+    countLabel.textContent=total+(truncated?"+":"");
+    status.textContent=!total?"Geciken görev yok.":truncated?"İlk "+max+" kayıt gösteriliyor.":"";
+    const visibleGroups=groups.filter(([,items])=>items.length);
+    out.innerHTML=visibleGroups.map(([label,items],index)=>'<details class="hr-followup-group"'+(index===0?' open':'')+'><summary>'+label+' <span class="hr-followup-count">'+items.length+'</span></summary><ul data-overdue-group="'+index+'"></ul><button type="button" class="btn sm" data-overdue-more="'+index+'"'+(items.length<=8?' hidden':'')+'>Daha fazla göster</button></details>').join("");
+    visibleGroups.forEach(([,items],index)=>{
      const group=out.querySelector('[data-overdue-group="'+index+'"]'),more=out.querySelector('[data-overdue-more="'+index+'"]');
      let count=8;
      function display(){
       group.innerHTML=items.slice(0,count).map(t=>{
        const title=safe(t.title||"Başlıksız görev"), link=safeId.test(t.id)?'<a href="?task='+encodeURIComponent(t.id)+'">'+title+'</a>':title;
        return '<li><strong>'+link+'</strong><br><span>'+safe(SCHOOL[t.school_unit]||"Kurum belirtilmemiş")+' · '+safe(STATUS[t.status])+' · '+t.days+' gün geçti</span><br>'+
-        '<span>Mevcut uygulayıcı: '+safe(name(t.executor_id))+' · Üst sorumlu: '+safe(name(t.assigned_to))+'</span>'+
+        '<span>Uygulayıcı: '+safe(name(t.executor_id))+'</span><br><span>Üst sorumlu: '+safe(name(t.assigned_to))+'</span>'+
         (t.status===REVIEW?'<br><span>Kontrol eden: '+safe(name(t.reviewer_id))+'</span>':'')+
         (t.transferLabel?'<br><span>Son devir: '+safe(t.transferLabel)+(t.transferredAfterDue?' (son tarihten sonra)':'')+'</span>':'')+'</li>';
       }).join("")||'<li>Bu grupta görev yok.</li>';
@@ -88,7 +92,7 @@ export function createPersonnelOverdue({sb,WS,state,esc,requireActiveSession,isU
      display();
     });
    }catch{
-    if(active())status.textContent="Görevler okunamadı. Yenile ile tekrar deneyin.";
+    if(active()){countLabel.textContent="!";status.textContent="Görevler okunamadı. Yenile ile tekrar deneyin.";}
    }finally{busy=false;btn.disabled=false;}
   }
   btn.onclick=()=>void load();
