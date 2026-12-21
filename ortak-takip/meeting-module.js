@@ -7,7 +7,7 @@ export function meetingMinutesPdfSpec(c,verifyUrl,dt){
   info:{title:"Toplantı Tutanağı",author:text(c.issuer),subject:"Ortak Takip · Uygulama içi onay belgesi"},
   defaultStyle:{font:"Roboto",fontSize:10.5,lineHeight:1.3,color:"#18334a"},
   styles:{section:{fontSize:13,bold:true,color:"#123f56",margin:[0,14,0,6]},muted:{fontSize:8.5,color:"#39566d"}},
-  footer:(page,total)=>({columns:[{text:"Ortak Takip · Tutanak",style:"muted"},{text:page+" / "+total,alignment:"right",style:"muted"}],margin:[42,11]}),
+  footer:(page,total)=>({columns:[{text:"Ortak Takip · Belgeyi doğrula",style:"muted",link:verifyUrl,decoration:"underline"},{text:page+" / "+total,alignment:"right",style:"muted"}],margin:[42,11]}),
   content:[
    {text:text(c.issuer),fontSize:13,bold:true,color:"#155776",margin:[0,0,0,8]},
    {text:"Toplantı Tutanağı",fontSize:25,bold:true,margin:[0,0,0,3]},
@@ -24,7 +24,6 @@ export function meetingMinutesPdfSpec(c,verifyUrl,dt){
     ["Katılımcı","Onay tarihi","Onay kimliği"].map(text=>({text,bold:true,fillColor:"#e6f0f5"})),...rows
    ]},layout:"lightHorizontalLines"},
    {text:"Onaylar Ortak Takip hesapları üzerinden kaydedilmiştir. Bu belge güvenli elektronik imza veya ıslak imza yerine geçmez.",style:"muted",margin:[0,13,0,6]},
-   {text:"Belgeyi Ortak Takip’te doğrula (yetkili giriş gerekir)",color:"#155776",decoration:"underline",link:verifyUrl},
   ]
  };
 }
