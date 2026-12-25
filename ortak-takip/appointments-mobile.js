@@ -1,7 +1,7 @@
 /* Mobile-first Randevu İcmali cards.
  * Pure presentation: all actions reuse the established appointment module handlers.
  */
-export function renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButtons,dateLabel,money,taskButton,mayArchive,mayEdit}){
+export function renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButtons,dateLabel,money,taskButton,mayArchive,mayEdit,shareButton=()=>''}){
  const schoolMap={aksam:'Akşam Lisesi',ilkokul:'İlkokul',anasinifi:'Anaokulu',ortak:'Ortak'};
  const asText=(x)=>esc(x??'—');
  return rows.length?rows.map(r=>{
@@ -25,7 +25,7 @@ export function renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButto
     '<div class="appt-card-phone">'+(r.phone?'<small>Telefon</small><strong>'+esc(r.phone)+'</strong>':'<small>Telefon kaydı yok</small>')+'</div>'+
     '<div class="appt-card-quick">'+phoneButtons(r)+'</div>'+
     '<button type="button" class="appt-card-open" data-appt-edit="'+id+'" aria-label="'+name+' kaydını aç">Aç <span aria-hidden="true">›</span></button>'+
-   '</div>'+
+   '</div>'+(shareButton(r)?'<div class="appt-card-sharebar">'+shareButton(r)+'</div>':'')+
    '<details class="appt-card-details"><summary>Diğer bilgiler ve işlemler</summary><div class="appt-card-detailbody">'+
     '<div class="appt-card-detailgrid">'+extra+'</div>'+
     (r.notes?'<p class="appt-card-notes"><b>Not:</b> '+esc(String(r.notes).slice(0,260))+(r.notes.length>260?'…':'')+'</p>':'')+

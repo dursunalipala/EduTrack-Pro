@@ -358,3 +358,20 @@
 :is(#relationshipPanel,#apptRelationshipCheck) [data-rel-select][aria-pressed="true"]{
  background:#e4f2fa;border-color:#427185;color:#142c49;
 }
+
+/* Single appointment sharing, responsive and scoped. */
+.appt-card-sharebar{display:flex;justify-content:flex-end;padding:7px 0 2px}
+.appt-card-sharebar .appt-share-launch{min-height:38px}
+.appt-share-dialog{box-sizing:border-box;width:min(95vw,540px);max-height:90dvh;overflow:auto;border:1px solid #b7c9d7;border-radius:18px;background:#fff;color:#142c49;padding:20px;box-shadow:0 18px 55px #132e4760;font:14px/1.45 system-ui,sans-serif}
+.appt-share-dialog::backdrop{background:#132c4899}
+.appt-share-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.appt-share-head h2{margin:0;font-size:20px;color:#142c49}
+.appt-share-options{border:1px solid #d3dfe8;border-radius:10px;padding:9px 12px;margin:12px 0;display:flex;flex-wrap:wrap;gap:9px 14px}
+.appt-share-options label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.appt-share-options input{width:18px;height:18px;accent-color:#176781}
+.appt-share-preview{background:#edf4f8;border-radius:12px;border:1px solid #d5e2e9;padding:14px;color:#18364c;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;margin:10px 0}
+.appt-share-note{font-size:12px;color:#526779}
+.appt-share-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.appt-share-buttons .btn{min-height:44px;white-space:normal}
+.appt-share-buttons [hidden]{display:none!important}
+@media(max-width:350px){.appt-share-dialog{padding:13px}.appt-share-buttons{grid-template-columns:1fr}.appt-share-head h2{font-size:18px}}

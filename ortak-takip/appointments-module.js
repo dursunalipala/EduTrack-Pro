@@ -5,7 +5,8 @@
 import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
 import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261217-manager-icmal-search';
-import {renderAppointmentCards} from './appointments-mobile.js?v=20261203-sil';
+import {renderAppointmentCards} from './appointments-mobile.js?v=20261225-share';
+import {openAppointmentShare} from './appointments-share.mjs?v=20261225-share';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
   ['kayit','Kayıt','✓','#138851'],['on_kayit','Ön Kayıt','☑','#a67d06'],
@@ -57,6 +58,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
  const followup=createAppointmentFollowup({sb,WS,state,esc,toast,error,requireActiveSession,render,getRow:id=>S().rows.find(r=>r.id===id),getPhone:phoneDigits,reload:()=>load(true)});
  const mayEdit=r=>['owner','manager'].includes(state.role)||state.role==='member'&&(r.created_by===state.user?.id||r.staff_user_id===state.user?.id);
  const mayArchive=()=>['owner','manager'].includes(state.role);
+ const shareButton=r=>r&&!r.deleted_at&&mayEdit(r)?'<button type="button" class="btn sm appt-share-launch" data-appt-share="'+esc(r.id)+'">📤 Paylaş</button> ':'';
  const activeRows=()=>S().rows.filter(r=>S().archive?!!r.deleted_at:!r.deleted_at);
  const filterRows=()=>{
   const s=S();const search=s.search.trim().toLocaleLowerCase('tr-TR');
@@ -169,9 +171,9 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
    '<td>'+dateLabel(r.appointment_date)+'</td><td>'+esc((r.appointment_time||'').slice(0,8)||'—')+'</td><td>'+esc(r.branch||'—')+'</td>'+
    '<td>'+(mayEdit(r)?'<select class="appt-quick-result" data-appt-quick="'+r.id+'" aria-label="Randevu sonucunu değiştir">'+statuses.map(v=>'<option value="'+v[0]+'"'+(v[0]===r.outcome?' selected':'')+'>'+esc(v[1])+'</option>').join('')+'</select>':statusBadge(r.outcome))+'</td><td class="appt-truncate" title="'+esc(r.notes||'')+'">'+esc(r.notes||'—')+'</td>'+
    '<td>'+[r.identity_document_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.identity_document_url)+'">Kimlik</a>':'',r.document_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.document_url)+'">Evrak</a>':''].filter(Boolean).join(' · ')+'</td>'+
-   '<td><button type="button" class="btn sm" data-appt-edit="'+r.id+'">Aç</button> '+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+r.id+'">Geri Al</button>':'<button type="button" class="btn sm" data-appt-archive="'+r.id+'">Sil</button>'):'')+'</td></tr>').join('');
+   '<td><button type="button" class="btn sm" data-appt-edit="'+r.id+'">Aç</button> '+shareButton(r)+taskButton(r.id)+(mayArchive()?(r.deleted_at?'<button type="button" class="btn sm" data-appt-restore="'+r.id+'">Geri Al</button>':'<button type="button" class="btn sm" data-appt-archive="'+r.id+'">Sil</button>'):'')+'</td></tr>').join('');
   const layout=S().mobileLayout||'cards';
-  const mobile=renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButtons,dateLabel,money,taskButton,mayArchive,mayEdit});
+  const mobile=renderAppointmentCards(rows,{esc,statuses,statusBadge,phoneButtons,dateLabel,money,taskButton,mayArchive,mayEdit,shareButton});
   const switcher='<div class="appt-icmal-displaybar"><span>'+allRows.length+' randevu</span><div class="appt-mobile-layout-switch" role="group" aria-label="Mobil görünüm">'+
     '<button type="button" data-appt-layout="cards" aria-pressed="'+(layout==='cards')+'" class="'+(layout==='cards'?'active':'')+'">▤ Kart</button>'+
     '<button type="button" data-appt-layout="table" aria-pressed="'+(layout==='table')+'" class="'+(layout==='table'?'active':'')+'">☷ Tablo</button></div></div>';
@@ -236,7 +238,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   return '<div class="appt-calbar"><div class="appt-toolbar-group"><button class="btn sm" id="apptPrev">‹</button><button class="btn sm" id="apptCurrent">Bugün</button><button class="btn sm" id="apptNext">›</button><b>'+esc(heading)+'</b></div><div class="appt-toolbar-group"><button class="btn sm'+(s.calendarMode==='day'?' primary':'')+'" data-appt-mode="day">Gün</button><button class="btn sm'+(s.calendarMode==='week'?' primary':'')+'" data-appt-mode="week">Hafta</button><button class="btn sm'+(s.calendarMode==='month'?' primary':'')+'" data-appt-mode="month">Ay</button></div></div>'+
   '<div class="appt-calgrid">'+(count>1?['Pt','Sa','Ça','Pe','Cu','Ct','Pz'].map(t=>'<div class="appt-dow">'+t+'</div>').join(''):'')+days+'</div>'+
   '<div class="appt-daydetail"><h3>'+dateLabel(s.selectedDay)+' · '+selected.length+' randevu</h3>'+
-  (selected.map(r=>'<div class="appt-event"><div><b>'+esc((r.appointment_time||'').slice(0,5)||'Saat yok')+' · '+esc(r.full_name)+'</b><div>'+statusBadge(r.outcome)+' <span class="muted">'+esc(r.branch||'')+'</span></div></div><div>'+phoneButtons(r)+'<button type="button" class="btn sm" data-appt-edit="'+r.id+'">Detay</button></div></div>').join('')||'<p class="muted">Bu güne ait randevu bulunmuyor.</p>')+'</div>';
+  (selected.map(r=>'<div class="appt-event"><div><b>'+esc((r.appointment_time||'').slice(0,5)||'Saat yok')+' · '+esc(r.full_name)+'</b><div>'+statusBadge(r.outcome)+' <span class="muted">'+esc(r.branch||'')+'</span></div></div><div>'+phoneButtons(r)+'<button type="button" class="btn sm" data-appt-edit="'+r.id+'">Detay</button>'+shareButton(r)+'</div></div>').join('')||'<p class="muted">Bu güne ait randevu bulunmuyor.</p>')+'</div>';
  }
 
  function analysis(){
@@ -277,7 +279,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   const staffOptions=state.members.filter(m=>m.is_active).map(m=>{const p=state.profiles.find(p=>p.id===m.user_id);return '<option value="'+esc(m.user_id)+'"'+(d.staff_user_id===m.user_id?' selected':'')+'>'+esc(p?.full_name||m.user_id.slice(0,8))+'</option>'}).join('');
   const resultButtons=statuses.map(a=>'<label class="appt-result-option" style="--appt-color:'+a[3]+'"><input type="radio" name="outcome" value="'+a[0]+'"'+(d.outcome===a[0]?' checked':'')+'><span class="appt-result-glyph" aria-hidden="true">'+a[2]+'</span><span class="appt-result-name">'+esc(a[1])+'</span></label>').join('');
   return '<section class="appt-form"><div class="appt-form-head"><h2>'+(r?'Randevu Düzenle':'Yeni Randevu')+'</h2><button type="button" class="btn" id="apptCancel">'+(draft?"← Kişi Ara":"← İcmale Dön")+'</button></div>'+(draft?'<p role="status" class="muted small">Kişi kartından bir taslak açıldı. Randevu henüz kaydedilmedi.'+(draft.phone?' Telefonu ve tarihi kontrol edin.':' Telefonu siz girin.')+'</p>':"")+'<p class="muted small">* işaretli alanlar zorunludur. Belgeler için dosya yüklemek yerine kurumca yetkilendirilmiş bağlantı girin.</p>'+
-  '<div class="appt-form-actions">'+(r?phoneButtons(r):'')+(r&&mayArchive()?'<button type="button" class="btn" id="apptDeleteForm">'+(r.deleted_at?'Geri Al':'Randevuyu Sil')+'</button>':'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
+  '<div class="appt-form-actions">'+(r?phoneButtons(r)+shareButton(r):'')+(r&&mayArchive()?'<button type="button" class="btn" id="apptDeleteForm">'+(r.deleted_at?'Geri Al':'Randevuyu Sil')+'</button>':'')+(linkedTask?'<a class="btn appt-task-link" href="?task='+encodeURIComponent(linkedTask.id)+'">▣ Takip Görevini Aç · '+dateLabel(linkedTask.due_date)+'</a>':'')+'</div><form id="apptForm" class="appt-form-grid">'+
   '<div class="appt-wide appt-new-id"><span>Kayıt ID</span><strong>'+esc(r?.source_record_id?'#'+r.source_record_id:nextNumber)+'</strong><small>'+(r?'Değiştirilemez':'Kaydederken veritabanı tarafından otomatik ve güvenli oluşturulur.')+'</small></div>'+
   inp('Veli / Öğrenci Adı Soyadı','full_name','text',d.full_name,true)+inp('Telefon','phone','tel',d.phone,true)+(!r?'<section class="appt-wide" id="apptRelationshipCheck" aria-label="Kurum kaydı kontrolü" style="border:1px solid #c9e0e7;border-radius:10px;background:#f1f8fa;padding:10px 12px"><p class="muted small" style="margin:0" data-appt-relationship-state role="status">Telefon tamamlanınca mevcut kayıtlar otomatik kontrol edilir.</p><button type="button" class="btn" style="margin-top:8px" data-appt-relationship-open aria-expanded="false" aria-controls="apptRelationshipDetails" hidden>İlişki kartını aç</button><div id="apptRelationshipDetails" data-appt-relationship-body hidden style="margin-top:10px"></div></section>':'')+
   '<label>Kurum<select name="school_unit">'+[['aksam','Akşam Lisesi'],['ilkokul','İlkokul'],['anasinifi','Anaokulu'],['ortak','Ortak']].map(v=>'<option value="'+v[0]+'"'+(v[0]===(d.school_unit||'aksam')?' selected':'')+'>'+v[1]+'</option>').join('')+'</select></label>'+inp('Eğitim Durumu','education_status','text',d.education_status)+inp('Yaş','age','number',d.age)+
@@ -409,6 +411,11 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   if(!s.loading&&!s.form&&!importer.isOpen()&&Date.now()-(s.lastLoadedAt||0)>60000)void load(true);
   if(followup.isOpen()){followup.bindModal();return;}
   followup.bindLaunch();
+  document.querySelectorAll('[data-appt-share]').forEach(trigger=>trigger.addEventListener('click',()=>{
+   const uid=state.user?.id,row=s.rows.find(r=>r.id===trigger.dataset.apptShare);
+   const isAllowed=()=>Boolean(uid&&state.user?.id===uid&&state.view==='appointments'&&S().ownerId===uid&&row&&!row.deleted_at&&S().rows.includes(row)&&mayEdit(row));
+   if(isAllowed())openAppointmentShare({row,trigger,statusLabel:statusObj(row.outcome)[1],isAllowed,toast});
+  }));
   if(s.tab==='relation'&&!s.form)relation.bind();
   if(s.form){
    for(const id of ['apptCancel','apptCancelBottom'])document.getElementById(id)?.addEventListener('click',()=>{s.form=false;s.editingId=null;s.contactDraft=null;render()});
