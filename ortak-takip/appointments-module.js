@@ -6,7 +6,7 @@ import {createAppointmentImporter} from './appointments-import.js';
 import {createAppointmentFollowup} from './appointments-followup.js';
 import {createPersonRelationship,bindAppointmentRelationshipCheck} from './person-relationship.js?v=20261217-manager-icmal-search';
 import {renderAppointmentCards} from './appointments-mobile.js?v=20261225-share';
-import {openAppointmentShare} from './appointments-share.mjs?v=20261225-share';
+import {openAppointmentShare} from './appointments-share.mjs?v=20261225-all-details';
 export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActiveSession,render,onOpenPersonSource,onPreparePersonFollowup}){
  const statuses=[
   ['kayit','Kayıt','✓','#138851'],['on_kayit','Ön Kayıt','☑','#a67d06'],
@@ -414,7 +414,7 @@ export function createAppointmentModule({sb,WS,state,esc,toast,error,requireActi
   document.querySelectorAll('[data-appt-share]').forEach(trigger=>trigger.addEventListener('click',()=>{
    const uid=state.user?.id,row=s.rows.find(r=>r.id===trigger.dataset.apptShare);
    const isAllowed=()=>Boolean(uid&&state.user?.id===uid&&state.view==='appointments'&&S().ownerId===uid&&row&&!row.deleted_at&&S().rows.includes(row)&&mayEdit(row));
-   if(isAllowed())openAppointmentShare({row,trigger,statusLabel:statusObj(row.outcome)[1],isAllowed,toast});
+   if(isAllowed())openAppointmentShare({row,trigger,statusLabel:statusObj(row.outcome)[1],assignedStaffLabel:state.profiles?.find(p=>p.id===row.staff_user_id)?.full_name||'',isAllowed,toast});
   }));
   if(s.tab==='relation'&&!s.form)relation.bind();
   if(s.form){

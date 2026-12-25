@@ -375,3 +375,5 @@
 .appt-share-buttons .btn{min-height:44px;white-space:normal}
 .appt-share-buttons [hidden]{display:none!important}
 @media(max-width:350px){.appt-share-dialog{padding:13px}.appt-share-buttons{grid-template-columns:1fr}.appt-share-head h2{font-size:18px}}
+
+.appt-share-options .appt-share-all{flex:1 1 100%;padding:9px 10px;border:1px solid #aabfce;border-radius:8px;background:#edf4f8;color:#173955}

@@ -19,3 +19,11 @@ assert.equal(new URL(appointmentWhatsAppUrl(def)).searchParams.get('text'),def);
 assert.doesNotMatch(appointmentShareText(appointmentShareLines({...row,full_name:'A\nB\u202e'})),/A\nB|\u202e/);
 assert.match(appointmentShareText(appointmentShareLines({...row,appointment_date:null,appointment_time:null})),/Belirlenmedi/);
 console.log('PASS: appointment share privacy, format, opt-ins and WhatsApp recipient chooser');
+
+const expanded={...row,source_record_id:'44',education_status:'Örgün',age:0,grade:3,aol_credit:0,province:'İstanbul',district:'Sultanbeyli',contact_date:'2026-12-25',first_contact:'Instagram'};
+const all=appointmentShareText(appointmentShareLines(expanded,{all:true,name:false,phone:false,internal:false,statusLabel:'Kayıt',assignedStaffLabel:'Kayıt Danışmanı'}));
+for(const val of ['Kayıt ID: 44','Deneme Veli & Öğrenci','05550000000','Örgün','Yaş: 0','Sınıf: 3','AÖL kredisi: 0','1.000','İstanbul','Sultanbeyli','Deneme Personel','Kayıt Danışmanı','25.12.2026','Instagram','04.01.2027','09:30','SLT','Randevu sonucu: Kayıt','05.01.2027','Gizli not'])assert.ok(all.includes(val),val);
+assert.doesNotMatch(all,/https:\/\/example.invalid/);
+assert.equal(appointmentShareLines({...row,notes:'x'.repeat(2500)},{all:true}).find(x=>x[0]==='Notlar')[1].length,2500);
+assert.doesNotMatch(appointmentShareText(appointmentShareLines(row)),/Gizli not|1000|0555/);
+console.log('PASS: full details opt-in, all fields, zero values, full notes, no document links');

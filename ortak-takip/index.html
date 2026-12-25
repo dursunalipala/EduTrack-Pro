@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#142c49"><meta name="application-name" content="Ortak Takip"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Ortak Takip">
-<link id="appManifest" rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./school-door-shortcut.css?v=20261221"><link rel="stylesheet" href="./reporting-module.css"><link rel="stylesheet" href="./appointments-module.css?v=20261225-share"><link rel="stylesheet" href="./hr-module.css?v=20261221-mobile-followup"><link rel="icon" type="image/svg+xml" href="./assets/ek-logo.svg"><link id="appTouchIcon" rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
+<link id="appManifest" rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./school-door-shortcut.css?v=20261221"><link rel="stylesheet" href="./reporting-module.css"><link rel="stylesheet" href="./appointments-module.css?v=20261225-all-details"><link rel="stylesheet" href="./hr-module.css?v=20261221-mobile-followup"><link rel="icon" type="image/svg+xml" href="./assets/ek-logo.svg"><link id="appTouchIcon" rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
 <title>Ortak Takip | Yönetim Paneli</title>
 <script>
 if(top===self){
@@ -896,7 +896,7 @@ body *{visibility:hidden!important}
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.105.0";
 import {createInspectionModule} from "./inspection-module.js?v=20261221-reload";
 import {createReportingModule} from "./reporting-module.js?v=20261119-reportai1";
-import {createAppointmentModule} from "./appointments-module.js?v=20261225-share";
+import {createAppointmentModule} from "./appointments-module.js?v=20261225-all-details";
 import {createPersonnelOverdue} from "./personnel-overdue.mjs?v=20261221-mobile-followup";
 import {createPersonnelReview} from "./personnel-review.mjs?v=20261221-mobile-followup";
 import {createHrModule} from "./hr-module.js?v=20261215-card-v2";
